@@ -36,7 +36,7 @@
         <div class="transport player-ui">
           <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Demo position" disabled>
           <div class="transport-row">
-            <button id="pause" class="icon" disabled aria-label="Pause" title="Pause / resume (Space)">Ⅱ</button>
+            <button id="pause" class="icon" type="button" disabled aria-label="Pause" title="Pause (Space)" data-paused="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><g class="pause-glyph"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></g><path class="play-glyph" d="M8 5.5a.8.8 0 0 1 1.2-.7l10 6.5a.8.8 0 0 1 0 1.4l-10 6.5a.8.8 0 0 1-1.2-.7Z"/></svg></button>
             <button id="back" class="icon" disabled title="Back 10 seconds">−10</button><button id="forward" class="icon" disabled title="Forward 10 seconds">+10</button>
             <span id="time" class="time">00:00 / --:--</span><span class="spacer"></span>
             <button id="xray" class="xray-button on" role="switch" aria-checked="true" aria-label="X-Ray" title="Enemy outlines through walls">X-RAY</button>

@@ -37,3 +37,6 @@
 @media(max-height:520px){.settings-popup,.screen:fullscreen .settings-popup{top:8px;bottom:8px;max-height:calc(100% - 16px)}.settings-header{padding:4px 12px}.settings-footer{padding:8px 12px;gap:5px}.settings-footer small{display:none}}
 
 @media(max-width:600px){.settings-popup{top:4px;bottom:4px;right:4px;max-height:calc(100% - 8px);max-width:calc(100% - 8px)}.settings-header{padding:2px 10px}.settings-footer{padding:6px 10px;gap:4px}.settings-footer small,.settings-footer #settings-status{display:none}}
+
+/* Playback glyphs use fixed geometry rather than font-dependent characters. */
+.transport-row #pause{display:grid;place-items:center;flex:none;width:36px;height:36px;min-width:36px;min-height:36px;padding:0;border-radius:50%;background:#ffffff0d;color:var(--text)}#pause svg{display:block;pointer-events:none}#pause[data-paused="true"] .pause-glyph,#pause:not([data-paused="true"]) .play-glyph{display:none}#pause:not(:disabled):hover{background:#dbed7922;color:var(--gold)}#pause:not(:disabled):active{background:#dbed7938}@media(pointer:coarse){.transport-row #pause{min-height:44px}}

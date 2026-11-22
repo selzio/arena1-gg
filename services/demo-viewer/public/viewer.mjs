@@ -545,8 +545,10 @@ setInterval(() => {
       }
       $('empty').hidden = true; $('loading').hidden = true;
       controls.forEach(id => $(id).disabled = false);
-      $('pause').textContent = state.paused ? '▶' : 'Ⅱ';
-      $('pause').setAttribute('aria-label', state.paused ? 'Resume' : 'Pause');
+      $('pause').dataset.paused=String(Boolean(state.paused));
+      const playbackLabel=state.paused ? 'Play' : 'Pause';
+      $('pause').setAttribute('aria-label',playbackLabel);
+      $('pause').title=`${playbackLabel} (Space)`;
       $('screen').classList.toggle('paused', !!state.paused);
       $('speed').value = String(state.speed);
       $('time').textContent = `${clock(state.time-state.start)} / ${clock(state.end-state.start)}`;
