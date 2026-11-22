@@ -4,6 +4,8 @@ import { ResourceCache } from './resource-cache.mjs';
 import { createLibraryUI } from './library-ui.mjs';
 import { PlaybackEndTracker } from './playback-end.mjs';
 import { visualSettings, visualCommands, fovCommands } from './visual-settings.mjs';
+import { createSettingsSession } from './settings-session.mjs';
+import { createScreenAwake } from './screen-awake.mjs';
 import { createAudioUnlock, createFullscreen, brightnessValue } from './player-platform.mjs';
 
 const $ = id => document.getElementById(id);
@@ -16,6 +18,8 @@ let engine, starting = false, busy = false, demoFile, profileFiles = [], customC
 let xray = true, lastState = {}, lastPoll = 0, loadedResources = new Set(), pendingFailure = false;
 let reportedProfile = false;
 const endTracker = new PlaybackEndTracker();
+const screenAwake = createScreenAwake();
+window.addEventListener('pagehide',()=>screenAwake.release());
 let savedVisuals = {};
 try {savedVisuals = JSON.parse(localStorage.getItem('arena1-visual-settings') || '{}') || {};} catch {}
 let visuals = visualSettings(savedVisuals), visualRestart = 0;
@@ -31,12 +35,18 @@ function log(text) {
   if (logs.length > 1000) logs.shift();
   $('log').textContent = logs.join('\n');
   const plain = String(text).replace(/\x1b\[[0-9;]*m/g, '');
+  const ended=endTracker.signal(plain);
+  if (ended) {
+    $('screen').classList.remove('demo-playing');
+    queueMicrotask(()=>showDemoEnd(ended));
+  }
   if (!pendingFailure && /Com_Error\(\):|Hunk_Alloc failed|Z_Malloc.*failed/i.test(plain)) {
     error(`Engine error: ${plain}`);
   }
 }
 function error(text) {
   pendingFailure = true;
+  screenAwake.update(false);$('screen').classList.remove('demo-playing');
   $('message').textContent = String(text);
   $('message').hidden = false;
   $('loading').hidden = true;
@@ -140,9 +150,10 @@ async function openDemo(file, options = {}) {
   if (!/\.dm_(68|73|90|91)$/i.test(file.name)) return error('Choose a Quake Live / Quake III demo in a supported format.');
   if (file.size > 256 * 1024**2) return error('The demo exceeds 256 MB.');
   if (file.size < 12) return error('The demo file is empty or corrupt.');
+  if (!$('settings').hidden && !settings(false)) return;
   $('message').hidden = true; pendingFailure = false;
   endTracker.reset(); lastState = {}; visualRestart=0;
-  $('demo-ended').hidden = true; $('screen').classList.remove('demo-ended');
+  $('demo-ended').hidden = true; $('screen').classList.remove('demo-ended','demo-playing');screenAwake.update(false);
   $('empty').hidden = true; controls.forEach(id => $(id).disabled = true);
   $('filename').textContent = file.name;
   demoFile = file;
@@ -322,6 +333,7 @@ function updateAudioState() {
 const audio=createAudioUnlock({getEngine:()=>engine,onState:()=>updateAudioState()});
 // Do not await unlock before requesting fullscreen: Safari needs the original gesture.
 $('screen').addEventListener('pointerdown',event=>{
+  screenAwake.retry();
   // The sound button decides between unlock and mute on click; do not change
   // its state in pointerdown first, or the first tap could immediately mute.
   if (event.target?.closest?.('#sound-toggle, #audio-unlock')) return;
@@ -344,46 +356,60 @@ function applyBrightness(value) {
 }
 let storedBrightness=135;
 try {storedBrightness=localStorage.getItem('arena1-brightness') || 135;} catch {}
-applyBrightness(storedBrightness);
-$('brightness').addEventListener('input',event=>{
-  applyBrightness(event.target.value);
-  try {localStorage.setItem('arena1-brightness',String(brightnessValue(event.target.value)));} catch {}
-});
-$('picmip').value=String(visuals.picmip);
-$('picmip-value').textContent=String(visuals.picmip);
-$('player-models').value=visuals.models;
-$('vertex-light').checked=visuals.vertexLight;
-$('fov').value=$('fov-number').value=String(visuals.fov);
+let committedBrightness=brightnessValue(storedBrightness);
+function readSettings() {
+  return {visuals:visualSettings({picmip:$('picmip').value,models:$('player-models').value,
+    fov:$('fov-number').value,vertexLight:$('vertex-light').checked}),brightness:brightnessValue($('brightness').value)};
+}
+function settingsDirty() {
+  const draft=readSettings();
+  return JSON.stringify(draft.visuals)!==JSON.stringify(visuals) || draft.brightness!==committedBrightness;
+}
+function updateSettingsStatus() {
+  const dirty=settingsDirty();$('settings-status').textContent=visualRestart ? 'Applying…' : dirty && (starting || busy) ? 'Loading… changes pending' : dirty ? 'Unsaved changes' : 'Up to date';
+  $('apply-visuals').parentElement.classList.toggle('dirty',dirty);
+  $('apply-visuals').disabled=!dirty || starting || busy || Boolean(visualRestart);
+}
+function beginSettings() {
+  $('picmip').value=$('picmip-value').textContent=String(visuals.picmip);
+  $('player-models').value=visuals.models;$('vertex-light').checked=visuals.vertexLight;
+  $('fov').value=$('fov-number').value=String(visuals.fov);applyBrightness(committedBrightness);updateSettingsStatus();
+}
 function saveVisuals() {
-  try {localStorage.setItem('arena1-visual-settings',JSON.stringify(visuals));} catch {}
-  if (engine) writeFile(engine,'/baseq3/visitor-profile.cfg',new TextEncoder().encode(profileCommand()));
+  try {localStorage.setItem('arena1-visual-settings',JSON.stringify(visuals));localStorage.setItem('arena1-brightness',String(committedBrightness));} catch {}
+  if(engine) writeFile(engine,'/baseq3/visitor-profile.cfg',new TextEncoder().encode(profileCommand()));
 }
-function updateFov(value) {
-  if (!starting && !busy && !visualRestart) {
-    visuals=visualSettings({...visuals,fov:value});saveVisuals();command(fovCommands(visuals));
+function applySettings({engineApply=true}={}) {
+  if(!settingsDirty()) return true;
+  if(engineApply && (starting || busy || visualRestart)) {$('settings-status').textContent='Wait for loading to finish';return false;}
+  const next=readSettings();
+  const changed=JSON.stringify(next.visuals)!==JSON.stringify(visuals);
+  const restart=next.visuals.picmip!==visuals.picmip || next.visuals.vertexLight!==visuals.vertexLight || next.visuals.models!==visuals.models;
+  visuals=next.visuals;committedBrightness=next.brightness;applyBrightness(committedBrightness);saveVisuals();
+  if(engine && changed && engineApply) {
+    if(restart && lastState.active) {
+      visualRestart=Date.now();status('Loading');controls.forEach(id=>$(id).disabled=true);
+    }
+    engine.ccall('arena_command',null,['string'],[restart ? visualCommands(visuals)+'\nvid_restart' : fovCommands(visuals)]);
   }
-  $('fov').value=$('fov-number').value=String(visuals.fov);
+  updateSettingsStatus();return true;
 }
-$('fov').addEventListener('input',event=>updateFov(event.target.value));
-$('fov-number').addEventListener('change',event=>updateFov(event.target.value));
-$('fov-number').addEventListener('keydown',event=>{if(event.key==='Enter') {event.preventDefault();updateFov(event.target.value);}});
-$('picmip').addEventListener('input',event=>{$('picmip-value').textContent=event.target.value;});
-$('apply-visuals').addEventListener('click',()=>{
-  if (starting || busy || visualRestart) return;
-  const next=visualSettings({picmip:$('picmip').value,models:$('player-models').value,fov:$('fov-number').value,vertexLight:$('vertex-light').checked});
-  if (JSON.stringify(next)===JSON.stringify(visuals)) return;
-  const restart=next.picmip!==visuals.picmip || next.vertexLight!==visuals.vertexLight || next.models!==visuals.models;
-  visuals=next;
-  $('fov').value=$('fov-number').value=String(visuals.fov);saveVisuals();
-  if (!engine) return;
-  if (!restart) {command(fovCommands(visuals));return;}
-  // picmip is latched: re-register textures and models at the current demo position.
-  if (lastState.active) {
-    visualRestart=Date.now();endTracker.reset();status('Loading');
-    controls.forEach(id=>$(id).disabled=true);$('apply-visuals').disabled=true;
-  }
-  engine.ccall('arena_command',null,['string'],[visualCommands(visuals)+'\nvid_restart']);
+const settingsSession=createSettingsSession({begin:beginSettings,commit:()=>applySettings(),show:open=>{
+  $('settings').hidden=!open;$('settings-toggle').setAttribute('aria-expanded',String(open));
+  $('screen').classList.toggle('settings-open',open);showControls();
+  (open ? $('settings-close') : $('screen')).focus({preventScroll:true});
+}});
+beginSettings();
+$('brightness').addEventListener('input',event=>{applyBrightness(event.target.value);updateSettingsStatus();});
+$('fov').addEventListener('input',event=>{$('fov-number').value=event.target.value;updateSettingsStatus();});
+$('fov-number').addEventListener('input',updateSettingsStatus);
+$('fov-number').addEventListener('change',event=>{
+  $('fov').value=$('fov-number').value=String(visualSettings({fov:event.target.value}).fov);updateSettingsStatus();
 });
+$('picmip').addEventListener('input',event=>{$('picmip-value').textContent=event.target.value;updateSettingsStatus();});
+for(const id of ['player-models','vertex-light']) $(id).addEventListener('change',updateSettingsStatus);
+$('apply-visuals').addEventListener('click',()=>settings(false));
+$('library-toggle').addEventListener('click',()=>settings(false));
 function seek(ms) {
   const target = Math.max(lastState.start, Math.min(ms, lastState.end - 1));
   command(`seek ${(target - lastState.start) / 1000}`);
@@ -399,9 +425,9 @@ const fullscreenController=createFullscreen({screen:$('screen'),onChange:active=
 function fullscreen() { return fullscreenController.toggle().catch(log); }
 $('fullscreen').addEventListener('click', fullscreen);
 function settings(open) {
-  $('settings').hidden = !open;
-  $('settings-toggle').setAttribute('aria-expanded', String(open));
-  $('screen').classList.toggle('settings-open', open);
+  clearTimeout(clickTimer);lastTap={time:0,side:0};
+  if(open) {settingsSession.open();return true;}
+  return settingsSession.close();
 }
 $('settings-toggle').addEventListener('click', () => settings($('settings').hidden));
 $('settings-close').addEventListener('click', () => settings(false));
@@ -430,8 +456,8 @@ function togglePause() {
 $('screen').addEventListener('pointermove', showControls);
 $('screen').addEventListener('focusin', showControls);
 $('gestures').addEventListener('click', event => {
+  if (!$('settings').hidden) {settings(false);showControls();return;}
   if (!lastState.active) return;
-  settings(false);
   $('screen').focus({preventScroll:true});
   showControls();
   const bounds = $('gestures').getBoundingClientRect();
@@ -449,6 +475,13 @@ $('gestures').addEventListener('click', event => {
   }
 });
 window.addEventListener('keydown', event => {
+  if(event.key==='Escape') {
+    event.preventDefault();event.stopImmediatePropagation();
+    if(!$('settings').hidden) settings(false);
+    else if(!$('library-panel').hidden) $('library-close').click();
+    else if($('fullscreen').getAttribute('aria-pressed')==='true') fullscreen();
+    return;
+  }
   if (!lastState.active || event.altKey || event.ctrlKey || event.metaKey) return;
   if (/^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName)) return;
   const key = event.key.toLowerCase();
@@ -458,7 +491,11 @@ window.addEventListener('keydown', event => {
   if (!actions[key]) return;
   event.preventDefault(); event.stopImmediatePropagation(); actions[key]();
 }, true);
+window.addEventListener('keyup',event=>{if(event.key==='Escape')event.stopImmediatePropagation();},true);
 function showDemoEnd(result) {
+  applySettings({engineApply:false});settingsSession.dismiss();
+  visualRestart=0;busy=false;lastState={...lastState,active:0};screenAwake.update(false);
+  $('screen').classList.remove('demo-playing');
   $('loading').hidden=true; $('empty').hidden=true; $('audio-unlock').hidden=true;
   $('settings').hidden=true; $('screen').classList.remove('settings-open','idle');
   $('settings-toggle').setAttribute('aria-expanded','false');
@@ -475,12 +512,14 @@ function showDemoEnd(result) {
 }
 const clock = ms => { const s = Math.max(0,Math.floor(ms/1000)); return `${Math.floor(s/60).toString().padStart(2,'0')}:${(s%60).toString().padStart(2,'0')}`; };
 setInterval(() => {
-  $('apply-visuals').disabled=starting || busy || Boolean(visualRestart);
+  updateSettingsStatus();
+  if(endTracker.ended) {screenAwake.update(false);return;}
   if (!engine || starting || busy || pendingFailure) return;
   try {
     const state = JSON.parse(engine.ccall('arena_state', 'string', [], []));
     if (visualRestart) {
       if (!state.active) {
+        $('screen').classList.remove('demo-playing');screenAwake.update(false);
         if (Date.now()-visualRestart>30000) {visualRestart=0;error('Could not apply player settings. Open the demo again.');}
         return;
       }
@@ -488,6 +527,8 @@ setInterval(() => {
     }
     const ended=endTracker.observe(state);
     lastState = state;
+    $('screen').classList.toggle('demo-playing',Boolean(state.active));
+    screenAwake.update(Boolean(state.active && !state.paused));
     if (ended) {showDemoEnd(ended);return;}
     updateAudioState();
     if (state.active && pendingResume > 0) {

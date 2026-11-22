@@ -46,25 +46,35 @@
             <button id="fullscreen" class="icon" aria-label="Fullscreen" title="Fullscreen (F)">⛶</button>
           </div>
         </div>
-        <section class="settings settings-popup" id="settings" aria-label="Player settings" hidden>
-          <div class="setting"><div class="section-title"><span>PLAYER SETTINGS</span><button id="settings-close" class="icon" aria-label="Close settings">×</button></div>
-            <label class="brightness-setting" for="brightness">Brightness <output id="brightness-value">135%</output></label><input id="brightness" type="range" min="80" max="200" value="135" aria-label="Brightness">
-            <label class="brightness-setting" for="fov">FOV <input id="fov-number" type="number" min="60" max="160" step="1" value="105" inputmode="numeric" aria-label="FOV value"></label>
-            <input id="fov" type="range" min="60" max="160" step="1" value="105" aria-label="FOV">
-            <label class="brightness-setting" for="picmip">Texture detail · picmip <output id="picmip-value">1</output></label>
-            <input id="picmip" type="range" min="0" max="6" step="1" value="1" aria-label="Picmip">
-            <p class="visual-hint">0 · detailed — 6 · smooth</p>
-            <label class="brightness-setting" for="player-models">Player models</label>
-            <select id="player-models"><option value="uniform">Uniform · Keel bright</option><option value="original">Original player models</option></select>
-            <label class="vertex-setting"><input id="vertex-light" type="checkbox"> Vertex lighting</label>
-            <button id="apply-visuals" class="text-button">Apply</button>
-            <div class="profile"><div class="profile-icon">▦</div><div><strong id="profile-name">Default</strong><p id="profile-description">Quake Live · stock HUD</p></div><span id="profile-badge">ACTIVE</span></div>
-            <label class="secondary">Import your profile <span>↑</span><input id="hud" type="file" accept=".cfg,.menu,.zip,.ttf,.otf,.tga,.jpg,.png,.h" multiple hidden></label>
-            <p class="hint">CFG, MENU or ZIP. The default profile is used unless you import your own.</p>
-            <button id="reset-hud" class="text-button" hidden>Restore defaults</button>
-            <details id="hud-report" hidden><summary>Import report</summary><div id="hud-report-content"></div></details>
-            <div class="keyboard-help">← / → &nbsp; ±5 seconds<br>J / L &nbsp; ±10 seconds<br>Space / K &nbsp; pause<br>Double-click or double-tap either side &nbsp; ±10 seconds</div>
+        <section class="settings settings-popup" id="settings" role="dialog" aria-labelledby="settings-title" hidden>
+          <header class="settings-header"><h2 id="settings-title">Settings</h2><button id="settings-close" class="icon" aria-label="Apply and close settings">×</button></header>
+          <div class="settings-body">
+            <fieldset><legend>Display</legend>
+              <label class="brightness-setting" for="brightness">Brightness <output id="brightness-value">135%</output></label>
+              <input id="brightness" type="range" min="80" max="200" value="135" aria-label="Brightness">
+              <label class="brightness-setting" for="fov">FOV <input id="fov-number" type="number" min="60" max="160" step="1" value="105" inputmode="numeric" aria-label="FOV value"></label>
+              <input id="fov" type="range" min="60" max="160" step="1" value="105" aria-label="FOV">
+            </fieldset>
+            <fieldset><legend>Graphics</legend>
+              <label class="brightness-setting" for="picmip">Texture detail · picmip <output id="picmip-value">1</output></label>
+              <input id="picmip" type="range" min="0" max="6" step="1" value="1" aria-label="Picmip">
+              <p class="visual-hint">0 · detailed — 6 · smooth</p>
+              <label class="vertex-setting"><input id="vertex-light" type="checkbox"> Vertex lighting</label>
+            </fieldset>
+            <fieldset><legend>Players</legend>
+              <label class="brightness-setting" for="player-models">Player models</label>
+              <select id="player-models"><option value="uniform">Uniform · Keel bright</option><option value="original">Original player models</option></select>
+            </fieldset>
+            <details class="settings-details"><summary>HUD &amp; profile</summary>
+              <div class="profile"><div class="profile-icon">▦</div><div><strong id="profile-name">Default</strong><p id="profile-description">Quake Live · stock HUD</p></div><span id="profile-badge">ACTIVE</span></div>
+              <label class="secondary">Import your profile <span>↑</span><input id="hud" type="file" accept=".cfg,.menu,.zip,.ttf,.otf,.tga,.jpg,.png,.h" multiple hidden></label>
+              <p class="hint">CFG, MENU or ZIP. The default profile is used unless you import your own.</p>
+              <button id="reset-hud" class="text-button" hidden>Restore defaults</button>
+              <details id="hud-report" hidden><summary>Import report</summary><div id="hud-report-content"></div></details>
+            </details>
+            <details class="settings-details"><summary>Keyboard &amp; touch</summary><div class="keyboard-help">← / → &nbsp; ±5 seconds<br>J / L &nbsp; ±10 seconds<br>Space / K &nbsp; pause<br>Double-click or double-tap either side &nbsp; ±10 seconds</div></details>
           </div>
+          <footer class="settings-footer"><p id="settings-status" role="status">Up to date</p><button id="apply-visuals" class="primary settings-apply" type="button">Apply changes ✓</button><small>Changes also apply when you close settings.</small></footer>
         </section>
         <section id="library-panel" class="library-popup player-ui" role="dialog" aria-label="Demo library" hidden>
           <div class="section-title"><span>DEMO LIBRARY</span><button id="library-close" class="icon" aria-label="Close library">×</button></div>

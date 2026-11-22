@@ -25,3 +25,15 @@ test('replaying or selecting another demo resets completion tracking',()=>{
  tracker.observe({...playing,time:20000}); tracker.observe({active:0});
  assert.deepEqual(tracker.observe({active:0}),{completed:false,duration:60000});
 });
+
+test('native disconnect shows the end even when polling is busy or has not started',()=>{
+ const tracker=new PlaybackEndTracker();
+ assert.equal(tracker.signal('disconnect'),null);
+ assert.equal(tracker.signal('end of demo'),null);
+ assert.equal(tracker.signal('^5checking workshops'),null);
+ assert.deepEqual(tracker.signal('disconnect'),{completed:false,duration:0});
+ assert.equal(tracker.signal('disconnect'),null);
+ tracker.reset();tracker.observe(playing);
+ assert.deepEqual(tracker.signal('disconnect'),{completed:true,duration:60000});
+ tracker.reset();assert.equal(tracker.signal('disconnect'),null);
+});
