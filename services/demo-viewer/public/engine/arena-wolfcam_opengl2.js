@@ -28,7 +28,7 @@ var readyPromise = new Promise((resolve, reject) => {
   readyPromiseResolve = resolve;
   readyPromiseReject = reject;
 });
-["_arena_command","_arena_state","_memory","___indirect_function_table","___asyncjs__Arena_EnsureMap","___asyncjs__Arena_EnsurePlayers","___em_lib_deps_sdlaudio","___em_lib_deps_sdlmouse","_main","onRuntimeInitialized"].forEach((prop) => {
+["_arena_command","_arena_state","_memory","___indirect_function_table","_arena_frag_after","___asyncjs__Arena_EnsureMap","___asyncjs__Arena_EnsurePlayers","___em_lib_deps_sdlaudio","___em_lib_deps_sdlmouse","_main","onRuntimeInitialized"].forEach((prop) => {
   if (!Object.getOwnPropertyDescriptor(readyPromise, prop)) {
     Object.defineProperty(readyPromise, prop, {
       get: () => abort('You are getting ' + prop + ' on the Promise object, instead of the instance. Use .then() to get called back with the instance, see the MODULARIZE docs in src/settings.js'),
@@ -13027,6 +13027,7 @@ var _ntohs = createExportWrapper('ntohs', 1);
 var _htons = createExportWrapper('htons', 1);
 var _main = Module['_main'] = createExportWrapper('__main_argc_argv', 2);
 var _arena_command = Module['_arena_command'] = createExportWrapper('arena_command', 1);
+var _arena_frag_after = Module['_arena_frag_after'] = createExportWrapper('arena_frag_after', 2);
 var _arena_state = Module['_arena_state'] = createExportWrapper('arena_state', 0);
 var ___funcs_on_exit = createExportWrapper('__funcs_on_exit', 0);
 var _htonl = createExportWrapper('htonl', 1);

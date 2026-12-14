@@ -3,7 +3,7 @@ import { unzipSync } from './vendor/fflate.mjs';
 import { ResourceCache } from './resource-cache.mjs';
 import { createLibraryUI } from './library-ui.mjs';
 import { PlaybackEndTracker } from './playback-end.mjs';
-import { visualSettings, visualCommands, fovCommands, visualsFromCfg } from './visual-settings.mjs';
+import { visualSettings, visualCommands, fovCommands, visualsFromCfg } from './visual-settings.mjs?v=5f37563e77bca7c0';
 import { createSettingsSession } from './settings-session.mjs';
 import { createScreenAwake } from './screen-awake.mjs';
 import { createAudioUnlock, createFullscreen, brightnessValue } from './player-platform.mjs';
@@ -124,7 +124,7 @@ function command(text) {
 }
 let standaloneCfg = [];
 let cfgName = '', hudName = '';
-let lastFragTarget = null, fragJumpPending = false;
+let lastFragTarget = null, fragJumpPending = false, pendingFragTarget = null;
 function refreshProfileLabel() {
   $('profile-name').textContent = cfgName || hudName ? 'Custom profile' : 'Default';
   $('profile-description').textContent = [cfgName, hudName].filter(Boolean).join(' · ') || 'Quake Live · stock HUD';
@@ -165,7 +165,8 @@ async function openDemo(file, options = {}) {
   if (file.size < 12) return error('The demo file is empty or corrupt.');
   if (!$('settings').hidden && !settings(false)) return;
   $('message').hidden = true; pendingFailure = false;
-  endTracker.reset(); lastState = {}; visualRestart=0; lastFragTarget=null; fragJumpPending=false;
+  endTracker.reset(); lastState = {}; visualRestart=0; lastFragTarget=null;
+  pendingFragTarget=options.fragTarget ?? null; fragJumpPending=pendingFragTarget!==null;
   $('demo-ended').hidden = true; $('screen').classList.remove('demo-ended','demo-playing');screenAwake.update(false);
   $('empty').hidden = true; controls.forEach(id => $(id).disabled = true);
   $('filename').textContent = file.name;
@@ -175,14 +176,18 @@ async function openDemo(file, options = {}) {
   starting = true;
   status('Preparing player');
   try {
-    const bytes = new Uint8Array(await file.arrayBuffer());
+    const bytes = options.reuseDemo === true && engine ? null : new Uint8Array(await file.arrayBuffer());
     const extension = file.name.match(/\.dm_\d+$/i)[0].toLowerCase();
     const filename = `visitor${extension}`;
     if (engine) {
       // Disconnect first, then replace the old file while no demo handle is open.
-      engine.ccall('arena_command', null, ['string'], ['disconnect']);
-      await new Promise(resolve => setTimeout(resolve, 150));
-      writeFile(engine, `/baseq3/demos/${filename}`, bytes);
+      if (bytes) {
+        engine.ccall('arena_command', null, ['string'], ['disconnect']);
+        await new Promise(resolve => setTimeout(resolve, 150));
+        writeFile(engine, `/baseq3/demos/${filename}`, bytes);
+      }
+      // For the same file, 'demo' performs its own disconnect without
+      // throwing a console disconnect error in the web bridge.
       mountCustom(engine);
       engine.ccall('arena_command', null, ['string'], [`set cl_freezeDemo 0\nset timescale 1\nexec visitor-profile.cfg\ndemo ${filename}`]);
     } else {
@@ -228,7 +233,7 @@ async function openDemo(file, options = {}) {
         }]
       });
     }
-    if (!pendingFailure && !currentLibraryId) {
+    if (bytes && !pendingFailure && !currentLibraryId) {
       const row = await demoLibrary.save(file, bytes, options.origin);
       currentLibraryId = row?.id || null;
     }
@@ -462,6 +467,12 @@ function stepFrag(direction) {
   const time=state.paused && lastFragTarget!==null ? lastFragTarget : state.time;
   const target=engine.ccall('arena_frag_after','number',['number','number'],[time,direction]);
   if (target<0) return;
+  // The browser port can fail during a native backwards seek. Re-open the
+  // cached demo, and then seek forward from its start instead.
+  if (target<=state.time) {
+    void openDemo(demoFile,{libraryId:currentLibraryId,fragTarget:target,reuseDemo:true});
+    return;
+  }
   lastFragTarget=target;
   fragJumpPending=true;
   command(`set cl_freezeDemo 0\nseekservertime ${target}\nset cl_freezeDemo 1`);
@@ -588,6 +599,15 @@ setInterval(() => {
     screenAwake.update(Boolean(state.active && !state.paused));
     if (ended) {showDemoEnd(ended);return;}
     updateAudioState();
+    if (state.active && pendingFragTarget !== null) {
+      const target=pendingFragTarget;
+      pendingFragTarget=null;
+      lastFragTarget=target;
+      if (target > state.time) command(`set cl_freezeDemo 0\nseekservertime ${target}\nset cl_freezeDemo 1`);
+      else command('set cl_freezeDemo 1');
+      setTimeout(()=>{fragJumpPending=false;},250);
+      return;
+    }
     if (state.active && pendingResume > 0) {
       const offset = Math.min(pendingResume, Math.max(0,state.end-state.start-1000));
       pendingResume = 0; if (offset > 0) command(`fastforward ${offset / 1000}`);
