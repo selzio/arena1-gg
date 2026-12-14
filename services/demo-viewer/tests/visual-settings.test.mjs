@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {visualSettings,visualCommands,fovCommands} from '../public/visual-settings.mjs';
+import {visualSettings,visualCommands,fovCommands, visualsFromCfg } from '../public/visual-settings.mjs';
 const values = text => Object.fromEntries(text.split('\n').map(line=>{
   const match=line.match(/^set (\w+) (.*)$/);return [match[1],match[2].replace(/^"|"$/g,'')];
 }));
@@ -33,4 +33,18 @@ test('FOV can be changed without restarting textures; vertex lighting can be ena
  assert.equal(values(commands).cg_useDemoFov,'0');assert.ok(!commands.includes('vid_restart'));
  assert.equal(values(visualCommands({vertexLight:true})).r_vertexLight,'1');
  assert.equal(values(visualCommands({vertexLight:false})).r_vertexLight,'0');
+});
+
+test('imported fov, texture detail and lighting reach the explicit viewer controls', () => {
+  const current=visualSettings({fov:105,picmip:1,models:'original'});
+  assert.deepEqual(visualsFromCfg(current,[
+    {name:'CG_FOV',value:'115'}, {name:'r_picmip',value:'0'}, {name:'r_vertexLight',value:'1'}
+  ]), {fov:115,picmip:0,vertexLight:true,models:'original'});
+});
+
+test('missing or invalid imported values leave the current texture controls alone', () => {
+  const current=visualSettings({fov:115,picmip:2,vertexLight:true});
+  assert.deepEqual(visualsFromCfg(current,[
+    {name:'r_vertexlight',value:'invalid'}, {name:'r_picmip',value:''}
+  ]),current);
 });

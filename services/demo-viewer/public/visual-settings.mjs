@@ -28,3 +28,16 @@ export function visualCommands(value) {
   if (!original) commands.push('set model "keel/bright"','set headmodel "keel/bright"');
   return commands.join('\n');
 }
+
+export function visualsFromCfg(current, commands) {
+  const values = new Map(commands.map(({name,value}) => [name.toLowerCase(),value]));
+  const number = name => {
+    const raw = values.get(name);
+    return raw == null || !raw.trim() || !Number.isFinite(Number(raw)) ? undefined : Number(raw);
+  };
+  const vertex = number('r_vertexlight');
+  return visualSettings({...current,
+    fov:number('cg_fov') ?? current.fov,
+    picmip:number('r_picmip') ?? current.picmip,
+    vertexLight:vertex === undefined ? current.vertexLight : vertex !== 0});
+}

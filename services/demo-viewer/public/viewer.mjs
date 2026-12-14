@@ -3,7 +3,7 @@ import { unzipSync } from './vendor/fflate.mjs';
 import { ResourceCache } from './resource-cache.mjs';
 import { createLibraryUI } from './library-ui.mjs';
 import { PlaybackEndTracker } from './playback-end.mjs';
-import { visualSettings, visualCommands, fovCommands } from './visual-settings.mjs';
+import { visualSettings, visualCommands, fovCommands, visualsFromCfg } from './visual-settings.mjs';
 import { createSettingsSession } from './settings-session.mjs';
 import { createScreenAwake } from './screen-awake.mjs';
 import { createAudioUnlock, createFullscreen, brightnessValue } from './player-platform.mjs';
@@ -28,7 +28,7 @@ const demoLibrary = createLibraryUI(openDemo);
 const originalHudFiles = new Map();
 const session = crypto.randomUUID();
 const logs = [];
-const controls = ['pause','back','forward','seek','speed','volume'];
+const controls = ['pause','back','forward','seek','speed','volume','frag-prev','frag-next'];
 
 function log(text) {
   logs.push(String(text));
@@ -122,8 +122,21 @@ function command(text) {
   if (!engine || busy || starting) return;
   engine.ccall('arena_command', null, ['string'], [text]);
 }
+let standaloneCfg = [];
+let cfgName = '', hudName = '';
+let lastFragTarget = null, fragJumpPending = false;
+function refreshProfileLabel() {
+  $('profile-name').textContent = cfgName || hudName ? 'Custom profile' : 'Default';
+  $('profile-description').textContent = [cfgName, hudName].filter(Boolean).join(' · ') || 'Quake Live · stock HUD';
+  $('profile-badge').textContent = cfgName || hudName ? 'SELECTED' : 'ACTIVE';
+  $('reset-hud').hidden = !cfgName && !hudName;
+}
+function profileSettings() {
+  // Only the imported HUD bundle should override the selected HUD path.
+  return [...customCommands, ...standaloneCfg];
+}
 function profileCommand() {
-  return ['exec default.cfg', 'exec arena-viewer.cfg', ...customCommands.map(c => `seta ${c.name} "${c.value}"`),
+  return ['exec default.cfg', 'exec arena-viewer.cfg', ...profileSettings().map(c => `seta ${c.name} "${c.value}"`),
     `set cg_wh ${xray ? 4 : 0}`, 'set cg_fxThreads 0', 'set cg_freecam 0',
     'set s_sdlCapture 0', 'set s_alCapture 0', 'set cl_voip 0',
     'set s_mixahead 0.25', 'set s_mixPreStep 0.05', 'set s_useTimescale 0', 'set s_forceScale 0', 'set com_maxfps 60', visualCommands(visuals)].join('\n');
@@ -152,7 +165,7 @@ async function openDemo(file, options = {}) {
   if (file.size < 12) return error('The demo file is empty or corrupt.');
   if (!$('settings').hidden && !settings(false)) return;
   $('message').hidden = true; pendingFailure = false;
-  endTracker.reset(); lastState = {}; visualRestart=0;
+  endTracker.reset(); lastState = {}; visualRestart=0; lastFragTarget=null; fragJumpPending=false;
   $('demo-ended').hidden = true; $('screen').classList.remove('demo-ended','demo-playing');screenAwake.update(false);
   $('empty').hidden = true; controls.forEach(id => $(id).disabled = true);
   $('filename').textContent = file.name;
@@ -281,10 +294,8 @@ async function importHud(files) {
       mountCustom(engine);
       command(resetPrevious + '\nexec visitor-profile.cfg\nloadhud');
     }
-    $('profile-name').textContent = 'Custom profile';
-    $('profile-description').textContent = files.map(f => f.name).join(', ');
-    $('profile-badge').textContent = 'SELECTED';
-    $('reset-hud').hidden = false;
+    hudName=files.map(f => f.name).join(', ');
+    refreshProfileLabel();
     $('hud-report').hidden = false;
     $('hud-report-content').textContent = `Settings: ${commands.length}. Files: ${staged.length}. Skipped: ${ignored.length}.` + (ignored.length ? `\n${ignored.slice(0,30).join('\n')}` : '');
     $('hud-report-content').style.whiteSpace = 'pre-wrap';
@@ -307,12 +318,42 @@ $('screen').addEventListener('dragover', event => { event.preventDefault(); $('s
 $('screen').addEventListener('dragleave', () => $('screen').classList.remove('drag'));
 $('screen').addEventListener('drop', event => { event.preventDefault(); $('screen').classList.remove('drag'); openDemo(event.dataTransfer.files[0]); });
 $('hud').addEventListener('change', event => importHud([...event.target.files]));
+$('cfg').addEventListener('change', async event => {
+  const file=event.target.files[0];
+  event.target.value='';
+  if (!file || busy || starting) return;
+  try {
+    if (!/\.cfg$/i.test(file.name) || file.size > 1024*1024) throw Error('Choose a .cfg file up to 1 MB.');
+    const parsed=parseCfg(await file.text());
+    if (busy || starting) throw Error('Wait for playback to finish loading and retry the import.');
+    const allowed=parsed.applied.filter(c=>c.name.toLowerCase()!=='cg_hudfiles');
+    if (!allowed.length) throw Error('No supported visual settings found.');
+    const reset=standaloneCfg.map(c=>`reset ${c.name}`).join('\n');
+    standaloneCfg=allowed; cfgName=file.name;
+    const next=visualsFromCfg(visuals,allowed);
+    const restart=next.picmip!==visuals.picmip || next.vertexLight!==visuals.vertexLight;
+    visuals=next;beginSettings();
+    if (engine) {
+      mountCustom(engine);
+      command(reset+'\nexec visitor-profile.cfg\nloadhud'+(restart && lastState.active?'\nvid_restart':''));
+    }
+    refreshProfileLabel();
+    $('message').hidden=true;
+    $('hud-report').hidden=false;
+    const skipped=[...parsed.ignored,...parsed.applied.filter(c=>c.name.toLowerCase()==='cg_hudfiles').map(c=>c.name+' (use Import HUD)')];
+    $('hud-report-content').textContent=`CFG settings: ${allowed.length}. Skipped: ${skipped.length}.`+
+       (skipped.length ? '\n'+skipped.slice(0,30).join('\n') : '');
+    $('hud-report-content').style.whiteSpace='pre-wrap';
+  } catch (err) {
+    $('message').textContent=`CFG import: ${err.message}`; $('message').hidden=false;
+  }
+});
 $('reset-hud').addEventListener('click', () => {
-  const resetPrevious = customCommands.map(c => `reset ${c.name}`).join('\n');
+  const resetPrevious = profileSettings().map(c => `reset ${c.name}`).join('\n');
   restoreHudFiles();
-  profileFiles = []; customCommands = [];
-  $('profile-name').textContent = 'Default'; $('profile-description').textContent = 'Quake Live · stock HUD';
-  $('profile-badge').textContent = 'ACTIVE'; $('reset-hud').hidden = true; $('hud-report').hidden = true;
+  profileFiles = []; customCommands = []; standaloneCfg=[]; cfgName=''; hudName='';
+  refreshProfileLabel(); $('hud-report').hidden = true;
+  if (engine) mountCustom(engine);
   command(resetPrevious + '\n' + profileCommand() + '\nloadhud');
 });
 $('xray').addEventListener('click', () => {
@@ -411,9 +452,23 @@ for(const id of ['player-models','vertex-light']) $(id).addEventListener('change
 $('apply-visuals').addEventListener('click',()=>settings(false));
 $('library-toggle').addEventListener('click',()=>settings(false));
 function seek(ms) {
+  lastFragTarget=null;
   const target = Math.max(lastState.start, Math.min(ms, lastState.end - 1));
   command(`seek ${(target - lastState.start) / 1000}`);
 }
+function stepFrag(direction) {
+  if (!lastState.active || busy || starting || fragJumpPending || typeof engine?._arena_frag_after!=='function') return;
+  const state=JSON.parse(engine.ccall('arena_state','string',[],[]));
+  const time=state.paused && lastFragTarget!==null ? lastFragTarget : state.time;
+  const target=engine.ccall('arena_frag_after','number',['number','number'],[time,direction]);
+  if (target<0) return;
+  lastFragTarget=target;
+  fragJumpPending=true;
+  command(`set cl_freezeDemo 0\nseekservertime ${target}\nset cl_freezeDemo 1`);
+  setTimeout(()=>{fragJumpPending=false;},250);
+}
+$('frag-prev').addEventListener('click',()=>stepFrag(-1));
+$('frag-next').addEventListener('click',()=>stepFrag(1));
 $('back').addEventListener('click', () => skip(-10));
 $('forward').addEventListener('click', () => skip(10));
 $('seek').addEventListener('change', event => seek(lastState.start + (lastState.end-lastState.start) * Number(event.target.value) / 1000));
@@ -440,6 +495,7 @@ function showControls() {
   }, 2500);
 }
 function skip(seconds) {
+  lastFragTarget=null;
   if (!lastState.active || busy) return;
   command(`${seconds < 0 ? 'rewind' : 'fastforward'} ${Math.abs(seconds)}`);
   $('seek-feedback').textContent = `${seconds > 0 ? '+' : '−'}${Math.abs(seconds)} seconds`;
@@ -450,6 +506,7 @@ function skip(seconds) {
   showControls();
 }
 function togglePause() {
+  lastFragTarget=null;
   if (lastState.active) command('pause');
   showControls();
 }
@@ -545,6 +602,12 @@ setInterval(() => {
       }
       $('empty').hidden = true; $('loading').hidden = true;
       controls.forEach(id => $(id).disabled = false);
+      const fragTime=state.paused && lastFragTarget!==null ? lastFragTarget : state.time;
+      for (const [id,direction] of [['frag-prev',-1],['frag-next',1]]) {
+        $(id).hidden=typeof engine?._arena_frag_after!=='function';
+        $(id).disabled=fragJumpPending || $(id).hidden ||
+          engine.ccall('arena_frag_after','number',['number','number'],[fragTime,direction])<0;
+      }
       $('pause').dataset.paused=String(Boolean(state.paused));
       const playbackLabel=state.paused ? 'Play' : 'Pause';
       $('pause').setAttribute('aria-label',playbackLabel);
