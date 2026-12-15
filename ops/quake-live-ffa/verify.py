@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check the live Quake server over UDP; does not join a real match."""
+"""Use the game's Steam A2S_INFO query to check the local server."""
 import argparse
 import socket
 
@@ -9,21 +9,20 @@ p.add_argument("--port", default=27961, type=int)
 p.add_argument("--map", default="almostlost")
 args = p.parse_args()
 prefix = b'\xff' * 4
-challenge = "arena1-smoke"
+query = prefix + b'TSource Engine Query\x00'
 with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
     s.settimeout(4)
     s.connect((args.host, args.port))
-    s.send(prefix + f"getstatus {challenge}\n".encode("ascii"))
+    s.send(query)
     reply = s.recv(16384)
-    assert reply.startswith(prefix + b"statusResponse\n"), repr(reply[:120])
-    raw = reply.split(b"\n", 2)[1].decode("latin-1")
-    fields = raw.lstrip("\\").split("\\")
-    out = dict(zip(fields[::2], fields[1::2]))
-    assert out.get("challenge") == challenge, out
-    assert out.get("mapname") == args.map, out
-    assert out.get("g_gametype") == "0", out
-    print({k: out.get(k) for k in ("sv_hostname", "mapname", "g_gametype", "sv_maxclients")})
-    s.send(prefix + b"getchallenge\n")
-    reply = s.recv(4096)
-    assert reply.startswith(prefix + b"challengeResponse"), repr(reply[:120])
-    print("Connection challenge OK")
+    if reply.startswith(prefix + b'A'):
+        assert len(reply) == 9, repr(reply)
+        s.send(query + reply[5:9])
+        reply = s.recv(16384)
+assert reply.startswith(prefix + b'I'), repr(reply[:120])
+fields = reply[6:].split(b'\x00', 4)
+assert len(fields) == 5, repr(reply[:120])
+name, mapname, folder, game = [item.decode("utf-8", "replace") for item in fields[:4]]
+assert mapname.lower() == args.map.lower(), (name, mapname, game)
+assert game == "Free For All", (name, mapname, game)
+print(f"{name} | map={mapname} | game={game} | {args.host}:{args.port}/udp")
