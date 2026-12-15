@@ -4,5 +4,6 @@ services:
       - type: bind
         source: ${QL_DEPOT_PATH:?Set QL_DEPOT_PATH to the Linux depot downloaded with macOS SteamCMD}
         target: /srv/ql
+        read_only: true
         bind:
           create_host_path: false

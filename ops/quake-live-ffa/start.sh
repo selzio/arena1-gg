@@ -5,7 +5,9 @@ if [ ! -x /srv/ql/qzeroded.x64 ]; then
 fi
 cd /srv/ql
 test -x ./qzeroded.x64
-cp /opt/arena1/arena1-ffa.cfg baseq3/arena1-ffa.cfg
+data="$HOME/.quakelive/arena1"
+mkdir -p "$data/baseq3"
+cp /opt/arena1/arena1-ffa.cfg "$data/baseq3/arena1-ffa.cfg"
 export LD_LIBRARY_PATH="/srv/ql/linux64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 mkdir -p "$HOME/.steam/sdk64"
 if [ -f /srv/ql/linux64/steamclient.so ]; then
@@ -15,4 +17,4 @@ if [ "${QL_SERVER_TYPE:-1}" = 2 ] && [ -z "${QL_PASSWORD:-}" ]; then
   echo "Set QL_PASSWORD in .env.local before enabling internet mode" >&2
   exit 1
 fi
-exec ./qzeroded.x64 +set fs_basepath /srv/ql +set net_ip 0.0.0.0 +set net_port 27960 +exec arena1-ffa.cfg +set sv_serverType "${QL_SERVER_TYPE:-1}" +set g_password "${QL_PASSWORD:-}" +map almostlost ffa
+exec ./qzeroded.x64 +set fs_basepath /srv/ql +set fs_homepath "$data" +set net_ip 0.0.0.0 +set net_port 27960 +exec arena1-ffa.cfg +set sv_serverType "${QL_SERVER_TYPE:-1}" +set g_password "${QL_PASSWORD:-}" +map almostlost ffa
