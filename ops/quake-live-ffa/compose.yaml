@@ -1,0 +1,19 @@
+services:
+  ql:
+    build: .
+    platform: linux/amd64
+    init: true
+    ports:
+      - "${QL_BIND_IP:-127.0.0.1}:${QL_PORT:-27961}:27960/udp"
+    environment:
+      QL_SERVER_TYPE: "${QL_SERVER_TYPE:-1}"
+    env_file:
+      - path: ./.env.local
+        required: false
+    volumes:
+      - ql-install:/srv/ql
+      - ql-steam:/home/steam
+      - ./arena1-ffa.cfg:/opt/arena1/arena1-ffa.cfg:ro
+volumes:
+  ql-install:
+  ql-steam:

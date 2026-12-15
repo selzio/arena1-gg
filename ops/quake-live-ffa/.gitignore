@@ -1,0 +1,6 @@
+.env
+.env.local
+.steamcmd-macos.*/
+__pycache__/
+
+.depotdownloader.*/
