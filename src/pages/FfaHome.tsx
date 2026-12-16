@@ -6,8 +6,8 @@ const communityDiscord = "https://discord.gg/fGrjNUSkx";
 
 const copy = {
   ru: {
-    title: "ARENA1 FFA · Пилот Quake Live",
-    eyebrow: "Quake Live / закрытый пилот",
+    title: "ARENA1 FFA · Турнир по Quake Live",
+    eyebrow: "Турнир по Quake Live · Free For All",
     lead: "Мы хотим сделать большой чемпионат по Quake Live FFA. Начинаем с одного закрытого матча на Almost Lost, чтобы проверить формат вместе с игроками и стримерами. Хочешь сыграть или показать матч на своём стриме? Присоединяйся к пилоту, когда откроется запись.",
     status: "Дата пока не объявлена. Регистрация ещё не открыта.",
     action: "Как участвовать",
@@ -23,8 +23,8 @@ const copy = {
     toolNames: ["Демовьюер", "Respawn Lab", "Тренажёр таймингов"],
   },
   en: {
-    title: "ARENA1 FFA · Quake Live Pilot",
-    eyebrow: "Quake Live / closed pilot",
+    title: "ARENA1 FFA · Quake Live Tournament",
+    eyebrow: "Quake Live · Free For All Tournament",
     lead: "We want to build a major Quake Live FFA championship. We’re starting with one closed match on Almost Lost to test the format with players and streamers. Want to play or stream the match? Join the pilot when sign-ups open.",
     status: "The date hasn't been announced. Registration is not open yet.",
     action: "How to take part",
