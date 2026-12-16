@@ -33,4 +33,3 @@
 .ffa-actions .ffa-cta{margin:0}
 .ffa-actions .ffa-cta-secondary{border:1px solid var(--ffa-line);background:var(--bg-card);color:var(--text-heading)}
 .ffa-actions .ffa-cta-secondary:hover{border-color:var(--ffa-accent)}
-.ffa-discord-hint{margin:.6rem 0 0;color:var(--text);font-size:.82rem}

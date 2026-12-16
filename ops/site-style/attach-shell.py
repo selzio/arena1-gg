@@ -11,7 +11,7 @@ args = parser.parse_args()
 text = args.source.read_text()
 if 'data-arena-shell=' in text:
     raise SystemExit("shell already installed")
-text, heads = re.subn(r'(</head>)', '<link rel="stylesheet" href="/assets/arena1-unified/masthead-v1.css">\n<script defer src="/assets/arena1-unified/masthead-v1.js"></script>\n\\1', text, count=1, flags=re.I)
+text, heads = re.subn(r'(</head>)', '<link rel="stylesheet" href="/assets/arena1-unified/masthead-v2.css">\n<script defer src="/assets/arena1-unified/masthead-v1.js"></script>\n\\1', text, count=1, flags=re.I)
 text, bodies = re.subn(r'<body(?=[\s>])', f'<body data-arena-shell="{args.mode}"', text, count=1, flags=re.I)
 if (heads, bodies) != (1, 1):
     raise SystemExit("expected one HTML head and body")

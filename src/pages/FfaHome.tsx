@@ -12,12 +12,11 @@ const copy = {
     status: "Дата пока не объявлена. Регистрация ещё не открыта.",
     action: "Как участвовать",
     discord: "Общий Discord",
-    discordHint: "Для общения и анонсов. Это не запись на пилот.",
     shotCredit: "Almost Lost · Кадр карты из Quake Live",
     stats: "Параметры матча",
     metrics: [["Карта", "Almost Lost"], ["Игроки", "8 мест"], ["Фраглимит", "55 фрагов"], ["Таймлимит", "10 минут"]],
     rules: "Как играем",
-    ruleItems: ["Режим Free For All: каждый играет за себя.", "Матч стартует, когда все активные игроки нажмут Ready. Зрителям нажимать Ready не нужно.", "Матч заканчивается, когда кто-то набирает 55 фрагов или проходит 10 минут.", "Ещё 8 мест зарезервированы для наблюдателей и стримеров. Это не игровые слоты."],
+    ruleItems: ["Режим Free For All: каждый играет за себя.", "Матч стартует, когда все активные игроки нажмут Ready.", "Матч заканчивается, когда кто-то набирает 55 фрагов или проходит 10 минут.", "Ещё 8 мест зарезервированы для наблюдателей и стримеров. Это не игровые слоты."],
     join: "Как участвовать",
     steps: ["Когда откроется запись, укажи, хочешь ли сыграть или стримить, и оставь свой контакт в Steam.", "После подтверждения получишь приглашение в закрытый канал пилота в Discord.", "В канале будут время, адрес сервера и пароль к матчу. Пароль на сайте не публикуется."],
     tools: "Инструменты ARENA1",
@@ -30,12 +29,11 @@ const copy = {
     status: "The date hasn't been announced. Registration is not open yet.",
     action: "How to take part",
     discord: "Community Discord",
-    discordHint: "For chat and announcements. This is not pilot registration.",
     shotCredit: "Almost Lost · Quake Live map screenshot",
     stats: "Match settings",
     metrics: [["Map", "Almost Lost"], ["Players", "8 slots"], ["Frag limit", "55 frags"], ["Time limit", "10 minutes"]],
     rules: "Match rules",
-    ruleItems: ["Free For All: every player for themselves.", "The match starts when all active players mark themselves Ready. Spectators don't need to ready up.", "The match ends when a player reaches 55 frags or 10 minutes have elapsed, whichever comes first.", "Eight more slots are reserved for spectators and streamers. These are not playing slots."],
+    ruleItems: ["Free For All: every player for themselves.", "The match starts when all active players mark themselves Ready.", "The match ends when a player reaches 55 frags or 10 minutes have elapsed, whichever comes first.", "Eight more slots are reserved for spectators and streamers. These are not playing slots."],
     join: "How to take part",
     steps: ["When sign-ups open, tell us whether you want to play or stream and leave your Steam contact.", "Once confirmed, you’ll receive an invitation to the private pilot channel on Discord.", "The match time, server address and password will be posted in that channel. The password won't be published on this site."],
     tools: "ARENA1 tools",
@@ -69,9 +67,8 @@ export default function FfaHome() {
             <p className="ffa-lead">{t.lead}</p>
             <div className="ffa-actions">
               <a className="ffa-cta" href="#participate">{t.action}</a>
-              <a className="ffa-cta ffa-cta-secondary" href={communityDiscord} aria-describedby="ffa-discord-hint">{t.discord}</a>
+              <a className="ffa-cta ffa-cta-secondary" href={communityDiscord}>{t.discord}</a>
             </div>
-            <p id="ffa-discord-hint" className="ffa-discord-hint">{t.discordHint}</p>
             <p className="ffa-status">{t.status}</p>
           </div>
         </section>
