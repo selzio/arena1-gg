@@ -38,3 +38,13 @@
 .ffa-game a{display:inline-flex;align-items:center;border:1px solid var(--ffa-line);border-radius:.25rem;background:#101010}
 .ffa-game a:hover{border-color:var(--ffa-accent)}
 .ffa-game img{display:block;width:148px;height:auto}
+
+.ffa-footer{display:grid;grid-template-columns:1.25fr .9fr 1fr 1fr;gap:1.4rem 1.1rem;padding:1.55rem 0 2rem}
+.ffa-footer .ffa-footer-group{display:flex;flex-direction:column;align-items:flex-start;gap:.38rem;min-width:0;font-size:.89rem}
+.ffa-footer h2{font:700 .78rem/1.25 ui-monospace,monospace;letter-spacing:.065em;text-transform:uppercase;color:var(--text-heading);margin-bottom:.18rem}
+.ffa-footer .ffa-footer-group p{color:var(--text);max-width:28ch}
+.ffa-footer-brand img{display:block;width:126px;height:auto}
+.ffa-footer .ffa-footer-logo-light,[data-theme="light"] .ffa-footer .ffa-footer-logo-dark{display:none}
+[data-theme="light"] .ffa-footer .ffa-footer-logo-light{display:block}
+.ffa-footer a:hover{color:var(--ffa-accent)}
+@media(max-width:700px){.ffa-footer{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem 1rem}}

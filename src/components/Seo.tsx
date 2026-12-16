@@ -18,7 +18,7 @@ interface SeoProps {
 // Значения запекаются в HTML при пререндере (см. scripts/prerender.mjs).
 export const Seo: FC<SeoProps> = ({ title, description, path, image = OG_IMAGE, noindex, jsonLd }) => {
   const fullTitle = title ? `${title} — Arena 1` : DEFAULT_TITLE;
-  const url = `${SITE}${path === "/" ? "" : path}`;
+  const url = `${SITE}${path === "/" ? "/" : /^\/skill\/(?:demos|respawn-lab|trainer)\/?$/.test(path) ? `${path.replace(/\/$/, "")}/` : path}`;
   return (
     <Helmet>
       <title>{fullTitle}</title>

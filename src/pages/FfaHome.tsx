@@ -21,6 +21,12 @@ const copy = {
     ruleItems: ["Режим Free For All: каждый играет за себя.", "Матч стартует, когда все активные игроки нажмут Ready.", "Матч заканчивается, когда кто-то набирает 55 фрагов или проходит 10 минут.", "Ещё 8 мест зарезервированы для наблюдателей и стримеров. Это не игровые слоты."],
     join: "Как участвовать",
     steps: ["Когда откроется запись, укажи, хочешь ли сыграть или стримить, и оставь свой контакт в Steam.", "После подтверждения получишь приглашение в закрытый канал пилота в Discord.", "В канале будут время, адрес сервера и пароль к матчу. Пароль на сайте не публикуется."],
+    footerTagline: "Независимый турнир сообщества Quake Live.",
+    footerTournament: "Турнир",
+    footerRules: "Правила",
+    footerJoin: "Как участвовать",
+    footerContact: "Связь и партнёрство",
+    footerCommunity: "Общий Discord",
     tools: "Инструменты ARENA1",
     toolNames: ["Демовьюер", "Respawn Lab", "Тренажёр таймингов"],
   },
@@ -40,6 +46,12 @@ const copy = {
     ruleItems: ["Free For All: every player for themselves.", "The match starts when all active players mark themselves Ready.", "The match ends when a player reaches 55 frags or 10 minutes have elapsed, whichever comes first.", "Eight more slots are reserved for spectators and streamers. These are not playing slots."],
     join: "How to take part",
     steps: ["When sign-ups open, tell us whether you want to play or stream and leave your Steam contact.", "Once confirmed, you’ll receive an invitation to the private pilot channel on Discord.", "The match time, server address and password will be posted in that channel. The password won't be published on this site."],
+    footerTagline: "An independent Quake Live community tournament.",
+    footerTournament: "Tournament",
+    footerRules: "Rules",
+    footerJoin: "How to take part",
+    footerContact: "Contact and partnerships",
+    footerCommunity: "Community Discord",
     tools: "ARENA1 tools",
     toolNames: ["Demo Viewer", "Respawn Lab", "Timing Trainer"],
   },
@@ -97,8 +109,25 @@ export default function FfaHome() {
         </div>
       </main>
       <footer className="ffa-wrap ffa-footer">
-        <nav aria-label={t.tools}>
+        <div className="ffa-footer-group">
+          <a className="ffa-footer-brand" href="/" aria-label="ARENA1">
+            <img src="/assets/arena1-unified/brand-dark-v1.svg" alt="" width="936" height="200" className="ffa-footer-logo-dark" />
+            <img src="/assets/arena1-unified/brand-light-v1.svg" alt="" width="936" height="200" className="ffa-footer-logo-light" />
+          </a>
+          <p>{t.footerTagline}</p>
+        </div>
+        <nav className="ffa-footer-group" aria-label={t.footerTournament}>
+          <h2>{t.footerTournament}</h2>
+          <a href="#format">{t.footerRules}</a>
+          <a href="#participate">{t.footerJoin}</a>
+        </nav>
+        <nav className="ffa-footer-group" aria-label={t.tools}>
+          <h2>{t.tools}</h2>
           {t.toolNames.map((name, idx) => <a key={toolPaths[idx]} href={toolPaths[idx]}>{name}</a>)}
+        </nav>
+        <nav className="ffa-footer-group" aria-label={t.footerContact}>
+          <h2>{t.footerContact}</h2>
+          <a href={communityDiscord}>{t.footerCommunity}</a>
         </nav>
       </footer>
     </div>
