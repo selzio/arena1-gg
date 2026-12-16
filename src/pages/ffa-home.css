@@ -31,8 +31,9 @@
 .ffa-hero-details .ffa-lead{max-width:64ch}
 .ffa-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem .75rem;margin-top:1.3rem}
 .ffa-actions .ffa-cta{margin:0}
-.ffa-actions .ffa-cta-secondary{border:1px solid var(--ffa-line);background:var(--bg-card);color:var(--text-heading)}
-.ffa-actions .ffa-cta-secondary:hover{border-color:var(--ffa-accent)}
+.ffa-actions .ffa-cta-secondary{border:1px solid #5865f2;background:#5865f2;color:#fff}
+.ffa-actions .ffa-cta-secondary:hover{border-color:#4752c4;background:#4752c4}
+.ffa-actions .ffa-cta-secondary:focus-visible{outline:2px solid #5865f2;outline-offset:3px}
 
 
 .ffa-footer{display:grid;grid-template-columns:1.25fr .9fr 1fr 1fr;gap:1.4rem 1.1rem;padding:1.55rem 0 2rem}
