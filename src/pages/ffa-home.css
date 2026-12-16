@@ -27,3 +27,10 @@
   .ffa-cover-text{width:100%;justify-self:start;padding:0 1.2rem 3.2rem}
   .ffa-cover h1 img{width:min(100%,25rem)}
 }
+
+.ffa-hero-details .ffa-lead{max-width:64ch}
+.ffa-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem .75rem;margin-top:1.3rem}
+.ffa-actions .ffa-cta{margin:0}
+.ffa-actions .ffa-cta-secondary{border:1px solid var(--ffa-line);background:var(--bg-card);color:var(--text-heading)}
+.ffa-actions .ffa-cta-secondary:hover{border-color:var(--ffa-accent)}
+.ffa-discord-hint{margin:.6rem 0 0;color:var(--text);font-size:.82rem}
