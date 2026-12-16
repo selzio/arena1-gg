@@ -6,15 +6,10 @@ const copy = {
   ru: {
     title: "ARENA1 FFA · Пилот Quake Live",
     eyebrow: "Quake Live / закрытый пилот",
-    issue: "ТУРНИРНЫЙ АРХИВ / № 01",
-    imageAlt: "Каменный двор Almost Lost с мостами под оранжевым небом",
-    imageCredit: "Кадр карты из Quake Live",
-    file: "КАРТОЧКА МАТЧА",
-    stepTag: "РЕГЛАМЕНТ",
-    entryTag: "ДОПУСК",
     lead: "Один матч на Almost Lost, восемь игроков. Каждый за себя. После игры хотим собрать лучшие моменты во фрагмув.",
     status: "Дата пока не объявлена. Регистрация ещё не открыта.",
     action: "Как попасть в пилот",
+    shotCredit: "Almost Lost · Кадр карты из Quake Live",
     stats: "Параметры матча",
     metrics: [["Карта", "Almost Lost"], ["Игроки", "8 мест"], ["Фраглимит", "55 фрагов"], ["Таймлимит", "10 минут"]],
     rules: "Как играем",
@@ -27,15 +22,10 @@ const copy = {
   en: {
     title: "ARENA1 FFA · Quake Live Pilot",
     eyebrow: "Quake Live / closed pilot",
-    issue: "TOURNAMENT ARCHIVE / NO. 01",
-    imageAlt: "The stone courtyard and bridges of Almost Lost under an orange sky",
-    imageCredit: "Quake Live map screenshot",
-    file: "MATCH FILE",
-    stepTag: "RULEBOOK",
-    entryTag: "PLAYER ENTRY",
     lead: "One match on Almost Lost. Eight players, every player for themselves. After the match, we plan to make a highlight reel.",
     status: "The date hasn't been announced. Registration is not open yet.",
     action: "How to join",
+    shotCredit: "Almost Lost · Quake Live map screenshot",
     stats: "Match settings",
     metrics: [["Map", "Almost Lost"], ["Players", "8 slots"], ["Frag limit", "55 frags"], ["Time limit", "10 minutes"]],
     rules: "Match rules",
@@ -46,7 +36,6 @@ const copy = {
     toolNames: ["Demo Viewer", "Respawn Lab", "Timing Trainer"],
   },
 };
-const media = "/assets/ffa-editorial/";
 const toolPaths = ["/demo-viewer/", "/skill/respawn-lab/", "/skill/trainer/"];
 
 export default function FfaHome() {
@@ -59,37 +48,26 @@ export default function FfaHome() {
   return (
     <div className="ffa-landing">
       <main className="ffa-wrap">
-        <div className="ffa-masthead">
-          <img className="ffa-wordmark" src={media + "arena1-lockup.svg"} width="936" height="200" alt="ARENA1" />
-          <span className="ffa-issue">{t.issue}</span>
-        </div>
         <section className="ffa-hero" aria-labelledby="ffa-title">
-          <div className="ffa-titleblock">
-            <p className="ffa-eyebrow">{t.eyebrow}</p>
-            <h1 id="ffa-title">ARENA1 <span>FFA</span></h1>
-          </div>
-          <figure className="ffa-cover">
-            <img src={media + "almost-lost.jpg"} alt={t.imageAlt} width="1920" height="1080" fetchPriority="high" />
-            <figcaption><strong>01 / ALMOST LOST</strong><span>{t.imageCredit}</span></figcaption>
-          </figure>
-          <div className="ffa-intro">
-            <p className="ffa-lead">{t.lead}</p>
-            <p className="ffa-status">{t.status}</p>
-            <a className="ffa-cta" href="#participate">{t.action} <span aria-hidden="true">↓</span></a>
-          </div>
+          <p className="ffa-eyebrow">{t.eyebrow}</p>
+          <h1 id="ffa-title">ARENA1 FFA</h1>
+          <p className="ffa-lead">{t.lead}</p>
+          <a className="ffa-cta" href="#participate">{t.action}</a>
+          <p className="ffa-status">{t.status}</p>
         </section>
-        <div className="ffa-rule"><span>{t.file}</span><span>01 / FFA</span></div>
+        <figure className="ffa-map-shot">
+          <img src="/assets/ffa-editorial/almost-lost.jpg" alt="Almost Lost" width="1920" height="1080" fetchPriority="high" />
+          <figcaption>{t.shotCredit}</figcaption>
+        </figure>
         <dl className="ffa-stats" aria-label={t.stats}>
           {t.metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
         <div className="ffa-grid">
           <section className="ffa-panel" id="format" aria-labelledby="ffa-rules">
-            <p className="ffa-section-tag">01 / {t.stepTag}</p>
             <h2 id="ffa-rules">{t.rules}</h2>
             <ul>{t.ruleItems.map((item) => <li key={item}>{item}</li>)}</ul>
           </section>
           <section className="ffa-panel" id="participate" aria-labelledby="ffa-join">
-            <p className="ffa-section-tag">02 / {t.entryTag}</p>
             <h2 id="ffa-join">{t.join}</h2>
             <ol>{t.steps.map((item) => <li key={item}>{item}</li>)}</ol>
           </section>
