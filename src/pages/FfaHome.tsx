@@ -8,17 +8,16 @@ const copy = {
   ru: {
     title: "ARENA1 FFA · Турнир по Quake Live",
     eyebrow: "Турнир по Quake Live · Free For All",
-    lead: "Мы хотим сделать большой чемпионат по Quake Live FFA. Начинаем с одного закрытого матча на Almost Lost, чтобы проверить формат вместе с игроками и стримерами. Хочешь сыграть или показать матч на своём стриме? Присоединяйся к пилоту, когда откроется запись.",
-    gameLabel: "Игра турнира",
+    lead: "Мы хотим сделать большой чемпионат по Quake Live FFA. Начинаем с турнира на Almost Lost: до 32 участников, групповой этап и финал. Хочешь сыграть или показать турнир на своём стриме? Присоединяйся, когда откроется запись.",
     gameLink: "Quake Live в Steam",
     status: "Дата пока не объявлена. Регистрация ещё не открыта.",
     action: "Как участвовать",
     discord: "Общий Discord",
     shotCredit: "Almost Lost · Кадр карты из Quake Live",
     stats: "Параметры матча",
-    metrics: [["Карта", "Almost Lost"], ["Игроки", "8 мест"], ["Фраглимит", "55 фрагов"], ["Таймлимит", "10 минут"]],
+    metrics: [["Карта", "Almost Lost"], ["Участники", "До 32"], ["Фраглимит", "55 фрагов"], ["Таймлимит", "10 минут"]],
     rules: "Как играем",
-    ruleItems: ["Режим Free For All: каждый играет за себя.", "Матч стартует, когда все активные игроки нажмут Ready.", "Матч заканчивается, когда кто-то набирает 55 фрагов или проходит 10 минут.", "Ещё 8 мест зарезервированы для наблюдателей и стримеров. Это не игровые слоты."],
+    ruleItems: ["Режим Free For All: каждый играет за себя.", "При 32 участниках играют четыре группы по восемь. Двое лучших из каждой группы выходят в финал на восемь игроков.", "Если участников меньше, групп будет меньше, а мест в финале на группу — больше. Точную схему объявим после закрытия записи, до начала игр.", "Матч стартует, когда все активные игроки нажмут Ready.", "Матч заканчивается, когда кто-то набирает 55 фрагов или проходит 10 минут.", "Ещё 8 мест зарезервированы для наблюдателей и стримеров. Это не игровые слоты."],
     join: "Как участвовать",
     steps: ["Когда откроется запись, укажи, хочешь ли сыграть или стримить, и оставь свой контакт в Steam.", "После подтверждения получишь приглашение в закрытый канал пилота в Discord.", "В канале будут время, адрес сервера и пароль к матчу. Пароль на сайте не публикуется."],
     footerTagline: "Независимый турнир сообщества Quake Live.",
@@ -33,17 +32,16 @@ const copy = {
   en: {
     title: "ARENA1 FFA · Quake Live Tournament",
     eyebrow: "Quake Live · Free For All Tournament",
-    lead: "We want to build a major Quake Live FFA championship. We’re starting with one closed match on Almost Lost to test the format with players and streamers. Want to play or stream the match? Join the pilot when sign-ups open.",
-    gameLabel: "Tournament game",
+    lead: "We want to build a major Quake Live FFA championship. We’re starting with a tournament on Almost Lost for up to 32 players, with a group stage and a final. Want to play or stream the tournament? Join us when sign-ups open.",
     gameLink: "Quake Live on Steam",
     status: "The date hasn't been announced. Registration is not open yet.",
     action: "How to take part",
     discord: "Community Discord",
     shotCredit: "Almost Lost · Quake Live map screenshot",
     stats: "Match settings",
-    metrics: [["Map", "Almost Lost"], ["Players", "8 slots"], ["Frag limit", "55 frags"], ["Time limit", "10 minutes"]],
+    metrics: [["Map", "Almost Lost"], ["Players", "Up to 32"], ["Frag limit", "55 frags"], ["Time limit", "10 minutes"]],
     rules: "Match rules",
-    ruleItems: ["Free For All: every player for themselves.", "The match starts when all active players mark themselves Ready.", "The match ends when a player reaches 55 frags or 10 minutes have elapsed, whichever comes first.", "Eight more slots are reserved for spectators and streamers. These are not playing slots."],
+    ruleItems: ["Free For All: every player for themselves.", "With 32 players, we run four groups of eight. The top two in each group advance to the eight-player final.", "A smaller field means fewer groups and more final slots per group. We’ll announce the exact format after sign-ups close and before matches begin.", "The match starts when all active players mark themselves Ready.", "The match ends when a player reaches 55 frags or 10 minutes have elapsed, whichever comes first.", "Eight more slots are reserved for spectators and streamers. These are not playing slots."],
     join: "How to take part",
     steps: ["When sign-ups open, tell us whether you want to play or stream and leave your Steam contact.", "Once confirmed, you’ll receive an invitation to the private pilot channel on Discord.", "The match time, server address and password will be posted in that channel. The password won't be published on this site."],
     footerTagline: "An independent Quake Live community tournament.",
@@ -71,21 +69,18 @@ export default function FfaHome() {
         <section className="ffa-hero" aria-labelledby="ffa-title">
           <figure className="ffa-cover">
             <img className="ffa-cover-shot" src="/assets/ffa-editorial/almost-lost.jpg" alt="Almost Lost" width="1920" height="1080" fetchPriority="high" />
+            <a className="ffa-game-badge" href="https://store.steampowered.com/app/282440/Quake_Live/" aria-label={t.gameLink}>
+              <img src="/assets/branding/quake-live-logo.png" alt="Quake Live" width="512" height="128" />
+            </a>
             <div className="ffa-cover-text">
               <p className="ffa-eyebrow">{t.eyebrow}</p>
               <h1 id="ffa-title">
-                <img src="/assets/ffa-brand/arena1-ffa-original.svg" alt="ARENA1 FFA" width="736" height="278" />
+                <img src="/assets/ffa-brand/arena1-ffa-two-line.svg" alt="ARENA1 FFA" width="736" height="278" />
               </h1>
             </div>
             <figcaption>{t.shotCredit}</figcaption>
           </figure>
           <div className="ffa-hero-details">
-            <div className="ffa-game">
-              <span>{t.gameLabel}</span>
-              <a href="https://store.steampowered.com/app/282440/Quake_Live/" aria-label={t.gameLink}>
-                <img src="/assets/branding/quake-live-logo.png" alt="Quake Live" width="512" height="128" />
-              </a>
-            </div>
             <p className="ffa-lead">{t.lead}</p>
             <div className="ffa-actions">
               <a className="ffa-cta" href="#participate">{t.action}</a>

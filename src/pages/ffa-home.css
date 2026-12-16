@@ -34,10 +34,6 @@
 .ffa-actions .ffa-cta-secondary{border:1px solid var(--ffa-line);background:var(--bg-card);color:var(--text-heading)}
 .ffa-actions .ffa-cta-secondary:hover{border-color:var(--ffa-accent)}
 
-.ffa-game{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0 0 .75rem;color:var(--text);font:700 .7rem/1.2 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
-.ffa-game a{display:inline-flex;align-items:center;border:1px solid var(--ffa-line);border-radius:.25rem;background:#101010}
-.ffa-game a:hover{border-color:var(--ffa-accent)}
-.ffa-game img{display:block;width:148px;height:auto}
 
 .ffa-footer{display:grid;grid-template-columns:1.25fr .9fr 1fr 1fr;gap:1.4rem 1.1rem;padding:1.55rem 0 2rem}
 .ffa-footer .ffa-footer-group{display:flex;flex-direction:column;align-items:flex-start;gap:.38rem;min-width:0;font-size:.89rem}
@@ -48,3 +44,7 @@
 [data-theme="light"] .ffa-footer .ffa-footer-logo-light{display:block}
 .ffa-footer a:hover{color:var(--ffa-accent)}
 @media(max-width:700px){.ffa-footer{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem 1rem}}
+
+.ffa-game-badge{position:absolute;inset:clamp(.7rem,2vw,1.25rem) auto auto clamp(.75rem,2vw,1.25rem);display:flex;align-items:center;min-height:32px;border:1px solid #ffffff45;border-radius:.27rem;background:#101010de;z-index:1}
+.ffa-game-badge:hover{border-color:#ff785f}
+.ffa-game-badge img{display:block;width:clamp(118px,13vw,151px);height:auto}
