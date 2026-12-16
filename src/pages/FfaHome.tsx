@@ -18,6 +18,8 @@ const copy = {
     metrics: [["Карта", "Almost Lost"], ["Участники", "До 32"], ["Фраглимит", "55 фрагов"], ["Таймлимит", "10 минут"]],
     rules: "Как играем",
     ruleItems: ["Режим Free For All: каждый играет за себя.", "При 32 участниках играют четыре группы по восемь. Двое лучших из каждой группы выходят в финал на восемь игроков.", "Если участников меньше, групп будет меньше, а мест в финале на группу — больше. Точную схему объявим после закрытия записи, до начала игр.", "Матч стартует, когда все активные игроки нажмут Ready.", "Матч заканчивается, когда кто-то набирает 55 фрагов или проходит 10 минут.", "Ещё 8 мест зарезервированы для наблюдателей и стримеров. Это не игровые слоты."],
+    draw: "Как проходит жеребьёвка",
+    drawItems: ["После закрытия регистрации распределяем игроков по корзинам с близким FFA-рейтингом в QLStats. Рейтинг нужен только для посева, а не для допуска к турниру.","Из каждой полной корзины случайно отправляем по одному игроку в каждую группу. Если у всех 32 участников есть рейтинг, получится восемь корзин по четыре игрока.","Игроков без FFA-рейтинга распределяем по группам по возможности поровну. Сохраняем код жеребьёвки, чтобы с тем же списком и рейтингами можно было повторить результат."],
     join: "Как участвовать",
     steps: ["Когда откроется запись, укажи, хочешь ли сыграть или стримить, и оставь свой контакт в Steam.", "После подтверждения получишь приглашение в закрытый канал пилота в Discord.", "В канале будут время, адрес сервера и пароль к матчу. Пароль на сайте не публикуется."],
     footerTagline: "Независимый турнир сообщества Quake Live.",
@@ -42,6 +44,8 @@ const copy = {
     metrics: [["Map", "Almost Lost"], ["Players", "Up to 32"], ["Frag limit", "55 frags"], ["Time limit", "10 minutes"]],
     rules: "Match rules",
     ruleItems: ["Free For All: every player for themselves.", "With 32 players, we run four groups of eight. The top two in each group advance to the eight-player final.", "A smaller field means fewer groups and more final slots per group. We’ll announce the exact format after sign-ups close and before matches begin.", "The match starts when all active players mark themselves Ready.", "The match ends when a player reaches 55 frags or 10 minutes have elapsed, whichever comes first.", "Eight more slots are reserved for spectators and streamers. These are not playing slots."],
+    draw: "How the group draw works",
+    drawItems: ["Once registration closes, we sort players into pots by their QLStats FFA rating. Ratings are used for seeding only, not to decide who can enter.","From each full pot, we randomly draw one player into each group. With 32 rated players, that means eight pots of four.","Players without an FFA rating are spread as evenly as possible across the groups. We save the draw seed so the same roster and ratings reproduce the result."],
     join: "How to take part",
     steps: ["When sign-ups open, tell us whether you want to play or stream and leave your Steam contact.", "Once confirmed, you’ll receive an invitation to the private pilot channel on Discord.", "The match time, server address and password will be posted in that channel. The password won't be published on this site."],
     footerTagline: "An independent Quake Live community tournament.",
@@ -102,6 +106,10 @@ export default function FfaHome() {
             <ol>{t.steps.map((item) => <li key={item}>{item}</li>)}</ol>
           </section>
         </div>
+        <section className="ffa-panel" id="draw" aria-labelledby="ffa-draw">
+          <h2 id="ffa-draw">{t.draw}</h2>
+          <ol>{t.drawItems.map((item) => <li key={item}>{item}</li>)}</ol>
+        </section>
       </main>
       <footer className="ffa-wrap ffa-footer">
         <div className="ffa-footer-group">
@@ -114,6 +122,7 @@ export default function FfaHome() {
         <nav className="ffa-footer-group" aria-label={t.footerTournament}>
           <h2>{t.footerTournament}</h2>
           <a href="#format">{t.footerRules}</a>
+          <a href="#draw">{t.draw}</a>
           <a href="#participate">{t.footerJoin}</a>
         </nav>
         <nav className="ffa-footer-group" aria-label={t.tools}>
