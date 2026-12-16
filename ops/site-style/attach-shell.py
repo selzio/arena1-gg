@@ -2,6 +2,7 @@
 from pathlib import Path
 import argparse
 import re
+from brand_icons import replace_favicons
 
 parser = argparse.ArgumentParser()
 parser.add_argument("mode", choices=("react", "viewer", "lab"))
@@ -16,4 +17,4 @@ text, bodies = re.subn(r'<body(?=[\s>])', f'<body data-arena-shell="{args.mode}"
 if (heads, bodies) != (1, 1):
     raise SystemExit("expected one HTML head and body")
 args.target.parent.mkdir(parents=True, exist_ok=True)
-args.target.write_text(text)
+args.target.write_text(replace_favicons(text))

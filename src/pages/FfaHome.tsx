@@ -9,6 +9,8 @@ const copy = {
     title: "ARENA1 FFA · Турнир по Quake Live",
     eyebrow: "Турнир по Quake Live · Free For All",
     lead: "Мы хотим сделать большой чемпионат по Quake Live FFA. Начинаем с одного закрытого матча на Almost Lost, чтобы проверить формат вместе с игроками и стримерами. Хочешь сыграть или показать матч на своём стриме? Присоединяйся к пилоту, когда откроется запись.",
+    gameLabel: "Игра турнира",
+    gameLink: "Quake Live в Steam",
     status: "Дата пока не объявлена. Регистрация ещё не открыта.",
     action: "Как участвовать",
     discord: "Общий Discord",
@@ -26,6 +28,8 @@ const copy = {
     title: "ARENA1 FFA · Quake Live Tournament",
     eyebrow: "Quake Live · Free For All Tournament",
     lead: "We want to build a major Quake Live FFA championship. We’re starting with one closed match on Almost Lost to test the format with players and streamers. Want to play or stream the match? Join the pilot when sign-ups open.",
+    gameLabel: "Tournament game",
+    gameLink: "Quake Live on Steam",
     status: "The date hasn't been announced. Registration is not open yet.",
     action: "How to take part",
     discord: "Community Discord",
@@ -64,6 +68,12 @@ export default function FfaHome() {
             <figcaption>{t.shotCredit}</figcaption>
           </figure>
           <div className="ffa-hero-details">
+            <div className="ffa-game">
+              <span>{t.gameLabel}</span>
+              <a href="https://store.steampowered.com/app/282440/Quake_Live/" aria-label={t.gameLink}>
+                <img src="/assets/branding/quake-live-logo.png" alt="Quake Live" width="512" height="128" />
+              </a>
+            </div>
             <p className="ffa-lead">{t.lead}</p>
             <div className="ffa-actions">
               <a className="ffa-cta" href="#participate">{t.action}</a>

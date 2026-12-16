@@ -33,3 +33,8 @@
 .ffa-actions .ffa-cta{margin:0}
 .ffa-actions .ffa-cta-secondary{border:1px solid var(--ffa-line);background:var(--bg-card);color:var(--text-heading)}
 .ffa-actions .ffa-cta-secondary:hover{border-color:var(--ffa-accent)}
+
+.ffa-game{display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem;margin:0 0 .75rem;color:var(--text);font:700 .7rem/1.2 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase}
+.ffa-game a{display:inline-flex;align-items:center;border:1px solid var(--ffa-line);border-radius:.25rem;background:#101010}
+.ffa-game a:hover{border-color:var(--ffa-accent)}
+.ffa-game img{display:block;width:148px;height:auto}
