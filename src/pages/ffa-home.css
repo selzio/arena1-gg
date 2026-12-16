@@ -11,3 +11,10 @@
 .ffa-map-shot{margin:0 0 1rem;border:1px solid var(--ffa-line);border-radius:.55rem;overflow:hidden;background:var(--bg-card)}
 .ffa-map-shot img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover}
 .ffa-map-shot figcaption{padding:.5rem 1rem;font-size:.82rem;color:var(--text)}
+
+/* First landing layout retained; the headline now uses the exact original paths. */
+.ffa-hero{padding:clamp(2.1rem,7vw,4.8rem) 0 2.1rem;background:radial-gradient(ellipse at top right,#491f1c,transparent 62%)}
+[data-theme="light"] .ffa-hero{background:radial-gradient(ellipse at top right,#f0d7d1,transparent 62%)}
+.ffa-hero h1{margin:.62rem 0 1rem}
+.ffa-hero h1 picture,.ffa-hero h1 img{display:block;width:100%;height:auto}
+.ffa-hero h1 picture{max-width:980px;border-radius:.28rem;overflow:hidden}
