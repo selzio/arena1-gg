@@ -49,21 +49,22 @@ export default function FfaHome() {
     <div className="ffa-landing">
       <main className="ffa-wrap">
         <section className="ffa-hero" aria-labelledby="ffa-title">
-          <p className="ffa-eyebrow">{t.eyebrow}</p>
-          <h1 id="ffa-title">
-            <picture>
-              <source media="(max-width: 560px)" srcSet="/assets/ffa-brand/arena1-ffa-print-mobile.svg" width="820" height="338" />
-              <img src="/assets/ffa-brand/arena1-ffa-print.svg" alt="ARENA1 FFA" width="1200" height="238" fetchPriority="high" />
-            </picture>
-          </h1>
-          <p className="ffa-lead">{t.lead}</p>
-          <a className="ffa-cta" href="#participate">{t.action}</a>
-          <p className="ffa-status">{t.status}</p>
+          <figure className="ffa-cover">
+            <img className="ffa-cover-shot" src="/assets/ffa-editorial/almost-lost.jpg" alt="Almost Lost" width="1920" height="1080" fetchPriority="high" />
+            <div className="ffa-cover-text">
+              <p className="ffa-eyebrow">{t.eyebrow}</p>
+              <h1 id="ffa-title">
+                <img src="/assets/ffa-brand/arena1-ffa-edge-ink.svg" alt="ARENA1 FFA" width="736" height="278" />
+              </h1>
+            </div>
+            <figcaption>{t.shotCredit}</figcaption>
+          </figure>
+          <div className="ffa-hero-details">
+            <p className="ffa-lead">{t.lead}</p>
+            <a className="ffa-cta" href="#participate">{t.action}</a>
+            <p className="ffa-status">{t.status}</p>
+          </div>
         </section>
-        <figure className="ffa-map-shot">
-          <img src="/assets/ffa-editorial/almost-lost.jpg" alt="Almost Lost" width="1920" height="1080" />
-          <figcaption>{t.shotCredit}</figcaption>
-        </figure>
         <dl className="ffa-stats" aria-label={t.stats}>
           {t.metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
