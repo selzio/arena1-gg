@@ -34,7 +34,7 @@ j_new='src:"'+new_image+'",alt:"",width:"1760",height:"839"'
 assert js.count(j_old)==1
 js=js.replace(j_old,j_new,1)
 def encoded(value):
-    return re.sub(r"\\u([a-z0-9]{4})",lambda m:r"\u"+m[1].upper(),json.dumps(value,ensure_ascii=True))
+    return re.sub(r"\\u([a-z0-9]{4})",lambda m:r"\u"+m[1].upper(),json.dumps(value,ensure_ascii=True)).replace(r"\u00B7",r"\xB7")
 for before,after in (("Almost Lost · Кадр карты из Quake Live","ARENA1 · Турнирная обложка"),("Almost Lost · Quake Live map screenshot","ARENA1 · Tournament artwork")):
     key=encoded(before)
     assert js.count(key)==1
