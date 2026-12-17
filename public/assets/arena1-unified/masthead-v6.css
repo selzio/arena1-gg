@@ -106,6 +106,7 @@ html:not([data-theme="light"]) body.a1-unified:is([data-arena-shell="lab"],[data
 html[data-theme="dark"] body.a1-unified>.a1-menu{
   background:#1b1816;
   border-bottom-color:#433831;
+  --a1-muted:#c4b9b0;
 }
 html[data-theme="dark"] body.a1-unified>.a1-menu :is(.a1-menu-bar,.a1-controls){
   border-color:#57483f80;
@@ -124,3 +125,4 @@ html[data-theme="dark"] body.a1-unified>.a1-menu :is(.a1-menu-bar,.a1-controls){
     backdrop-filter:none;
   }
 }
+html[data-theme="dark"] body.a1-unified>.a1-menu :is(button[aria-pressed="true"],button:hover,a:hover){color:#ffa087}
