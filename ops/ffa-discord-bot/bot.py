@@ -1,0 +1,239 @@
+"""Guild-scoped ARENA1 bot. No privileged Discord intents and no unsolicited posts."""
+import asyncio, logging, os, re, time
+from pathlib import Path
+
+import discord
+from discord import app_commands
+from tournament import RULES, RuleError, Tournament, require, utc_text
+
+log = logging.getLogger("arena1")
+BASE = Path(__file__).resolve().parent
+
+def make_bot(guild_id, organizer_role, db):
+    from sys import path
+    path.insert(0,str(BASE.parent/"ffa-seeding"))
+    from server import qlstats
+    client=discord.Client(intents=discord.Intents.none(),allowed_mentions=discord.AllowedMentions.none())
+    tree=app_commands.CommandTree(client, fallback_to_global=False)
+    guild=discord.Object(id=guild_id)
+    player=app_commands.Group(name="ffa",description="ARENA1 FFA tournament / Чемпионат")
+    admin=app_commands.Group(name="ffa-admin",description="Управление чемпионатом ARENA1")
+    access={}
+
+    async def reply(i, message, *, private=True):
+        if len(message)>1900:
+            message=message[:1885]+"\n…"
+        if i.response.is_done():
+            await i.followup.send(message, ephemeral=private)
+        else:
+            await i.response.send_message(message,ephemeral=private)
+
+    def member(i):
+        require(i.guild_id==guild_id and isinstance(i.user,discord.Member),"Команда доступна на сервере ARENA1.")
+        return str(i.user.id)
+
+    def organizer(i):
+        member(i)
+        require(i.user.guild_permissions.manage_guild or (organizer_role and any(r.id==organizer_role for r in i.user.roles)),
+                "Только организатор ARENA1.")
+
+    def nick(s, uid):
+        return discord.utils.escape_markdown(s["players"][uid]["name"])
+
+    def match_label(s,k):
+        when=s["schedule"].get(k)
+        return (f"Финал" if k=="FINAL" else f"Группа {k}")+(f" · <t:{when}:F>" if when else " · время не назначено")
+
+    def groups_text(s):
+        return "\n\n".join(
+            "**"+match_label(s,k)+"**"+(f" · выходят: {s['quotas'][k]}" if k in s["quotas"] else "")+
+            "\n"+"\n".join(f"{n}. {nick(s,uid)}" for n,uid in enumerate(row,1))
+            for k,row in s["groups"].items()
+        )
+
+    @player.command(name="rules",description="Регламент и текущий этап / Rules and status")
+    async def rules(i:discord.Interaction):
+        member(i);s=db.read()
+        stage={"registration":"регистрация открыта","checkin":"идёт check-in","groups":"групповой этап","final":"финал","done":"турнир завершён"}.get(s.get("phase"),"регистрация ещё не открыта")
+        if s.get("phase")=="checkin":
+            stage+=f" до <t:{s['checkin_until']}:F>" if time.time()<s["checkin_until"] else " завершён, ждём жеребьёвку"
+        await reply(i,f"**ARENA1 FFA** · {stage}\n{RULES}\nДо 32 игроков. При полном наборе 4×8, топ-2 из каждой группы. Правила: https://arena1.gg/")
+
+    @player.command(name="register",description="Подать заявку игрока / Register with nickname and SteamID64")
+    async def register(i:discord.Interaction,nickname:str,steam:str):
+        db.register(member(i),nickname,steam)
+        await reply(i,"Заявка сохранена. Она не гарантирует место. Когда организатор откроет check-in, подтверди участие через /ffa checkin.")
+
+    @player.command(name="withdraw",description="Отозвать заявку до жеребьёвки")
+    async def withdraw(i:discord.Interaction):
+        db.withdraw(member(i));await reply(i,"Заявка отозвана.")
+
+    @player.command(name="checkin",description="Подтвердить участие перед жеребьёвкой")
+    async def checkin(i:discord.Interaction):
+        db.checkin(member(i));await reply(i,"Check-in принят. Проверь свою группу или резерв через /ffa status после жеребьёвки.")
+
+    @player.command(name="status",description="Моя заявка, группа, матч или резерв")
+    async def status(i:discord.Interaction):
+        uid=member(i);s=db.read()
+        if not s or uid not in s["players"]:
+            await reply(i,"У тебя нет заявки игрока. Роль наблюдателя или стримера согласуй с организатором.");return
+        lines=["Check-in принят." if s["players"][uid]["checked"] else "Заявка есть, check-in не пройден."]
+        if uid in s.get("reserve",[]):
+            lines.append(f"Резерв: позиция {s['reserve'].index(uid)+1}.")
+        for match,roster in s["groups"].items():
+            if uid in roster:lines.append(match_label(s,match))
+        await reply(i,"\n".join(lines))
+
+    @player.command(name="connect",description="Получить доступ к своему матчу личным ответом")
+    async def connect(i:discord.Interaction,match:str):
+        uid=member(i);match=match.strip().upper();s=db.read()
+        require(match in s.get("groups",{}) and match not in s["results"], "Нет незавершённого матча.")
+        require(uid in s["groups"][match] or uid in s.get("observers",{}).get(match,[]),"Ты не допущен к этому матчу.")
+        require(match in access,"Организатор ещё не открыл вход.")
+        addr,secret=access[match]
+        mode="Игровое место: войди как игрок, после проверки нажми Ready." if uid in s["groups"][match] else "Место наблюдателя: оставайся в Spectate."
+        await reply(i,f"{mode}\nАдрес: \u0060{addr}\u0060\nПароль: \u0060{secret}\u0060\nНе пересылай и не показывай в эфире.")
+
+    @admin.command(name="open",description="Открыть регистрацию на новый чемпионат")
+    async def open_event(i:discord.Interaction,title:str,capacity:int=32):
+        organizer(i);db.create(title,capacity);await reply(i,"Регистрация открыта: /ffa register. Автоматический анонс не отправлен.")
+
+    @admin.command(name="checkin",description="Закрыть запись и открыть check-in до указанного UTC")
+    async def start_checkin(i:discord.Interaction,until_utc:str):
+        organizer(i);d=utc_text(until_utc);db.open_checkin(d)
+        await reply(i,f"Check-in открыт до <t:{d}:F>. Игроки подтверждают участие командой /ffa checkin.")
+
+    @admin.command(name="entrants",description="Посмотреть число заявок и кто прошёл check-in")
+    async def entrants(i:discord.Interaction):
+        organizer(i);s=db.read();p=list(s.get("players",{}).values())
+        confirmed=[discord.utils.escape_markdown(v["name"]) for v in p if v["checked"]]
+        await reply(i,f"Заявок: {len(p)} · check-in: {len(confirmed)}\n"+", ".join(confirmed))
+
+    @admin.command(name="draw",description="Жеребьёвка после check-in; для 2–3 групп задай квоты через запятую")
+    async def draw(i:discord.Interaction,seed:str,final_slots:str=""):
+        organizer(i);s=db.read()
+        require(s.get("phase")=="checkin" and time.time()>=s["checkin_until"],"Дождись завершения check-in.")
+        require(not final_slots or re.fullmatch(r"[2-8](?:\s*,\s*[2-8]){1,3}",final_slots.strip()),"Квоты указываются через запятую, например 3,3,2.")
+        quotas=[int(x) for x in final_slots.split(",")] if final_slots else []
+        ids=[p["steam"] for p in sorted(s["players"].values(),key=lambda v:v["priority"]) if p["checked"]][:s["cap"]]
+        await i.response.defer(ephemeral=True)
+        try:
+            items=await asyncio.to_thread(qlstats,ids) if len(ids)>8 else []
+            ratings={v["id"]:v["elo"] for v in items if v["games"]>=5}
+            note=f"Публичный FFA Elo есть у {len(ratings)} из {len(ids)}."
+        except (OSError,ValueError,RuntimeError):
+            ratings={};note="QLStats недоступен: игроки распределены без рейтингов."
+        except Exception:
+            log.warning("QLStats lookup failed; using unrated draw")
+            ratings={};note="QLStats недоступен: игроки распределены без рейтингов."
+        await asyncio.to_thread(db.draw,seed,quotas,ratings)
+        await reply(i,note+"\n"+groups_text(db.read()))
+
+    @admin.command(name="schedule",description="Назначить время матча: YYYY-MM-DD HH:MM UTC")
+    async def schedule(i:discord.Interaction,match:str,starts_utc:str):
+        organizer(i);d=utc_text(starts_utc);db.schedule_match(match.strip().upper(),d)
+        await reply(i,f"Назначено <t:{d}:F>. Используй /ffa-admin publish для публикации.")
+
+    @admin.command(name="observer",description="Допустить или убрать наблюдателя/стримера для конкретного матча")
+    async def observer(i:discord.Interaction,match:str,user:discord.Member,admit:bool=True):
+        organizer(i);db.admit_observer(match.strip().upper(),str(user.id),admit);await reply(i,"Список наблюдателей обновлён.")
+
+    @admin.command(name="substitute",description="До начала матча заменить неявившегося следующим из резерва")
+    async def substitute(i:discord.Interaction,match:str,withdrawn:discord.Member):
+        organizer(i);k=match.strip().upper()
+        require(k not in access,"Сначала закрой выдачу пароля и смени пароль на сервере.")
+        uid=db.substitute(k,str(withdrawn.id))
+        await reply(i,f"Состав обновлён: {nick(db.read(),uid)} вошёл из резерва. Опубликуй изменения отдельно.")
+
+    @admin.command(name="access",description="Открыть личную выдачу адреса и пароля для матча")
+    async def open_access(i:discord.Interaction,match:str):
+        organizer(i); match=match.strip().upper();s=db.read()
+        require(match in s.get("groups",{}) and match not in s["results"],"Нет незавершённого матча.")
+        # Avoid leaking password in command invocation; accept it in a modal.
+        class AccessModal(discord.ui.Modal,title="Доступ к матчу"):
+            address=discord.ui.TextInput(label="Сервер host:port",max_length=100)
+            password=discord.ui.TextInput(label="Пароль матча",max_length=50)
+            async def on_submit(self,j):
+                try:
+                    organizer(j)
+                    state=db.read()
+                    require(match in state.get("groups",{}) and match not in state["results"],"Матч уже закрыт.")
+                    a=self.address.value.strip();pw=self.password.value.strip()
+                    require(re.fullmatch(r"[a-zA-Z0-9.-]+:[0-9]{1,5}",a) and 1<=int(a.rsplit(":",1)[1])<=65535
+                            and re.fullmatch(r"[A-Za-z0-9_.!+-]{4,50}",pw),"Проверь адрес и пароль. Пароль: 4–50 знаков без пробелов.")
+                    access[match]=(a,pw)
+                    await reply(j,"Адрес и пароль доступны только допущенным через /ffa connect.")
+                except RuleError as e:
+                    await reply(j,str(e))
+        await i.response.send_modal(AccessModal())
+
+    @admin.command(name="access-close",description="Закрыть выдачу пароля матча")
+    async def close_access(i:discord.Interaction,match:str):
+        organizer(i);access.pop(match.strip().upper(),None);await reply(i,"Выдача закрыта. На игровом сервере меняй пароль отдельно.")
+
+    @admin.command(name="match",description="Посмотреть нумерованный состав конкретного матча")
+    async def show_match(i:discord.Interaction,match:str):
+        organizer(i);s=db.read();k=match.strip().upper()
+        require(k in s.get("groups",{}),"Матч не найден.")
+        await reply(i,match_label(s,k)+"\n"+"\n".join(f"{n}. {nick(s,u)}" for n,u in enumerate(s["groups"][k],1)))
+
+    @admin.command(name="result",description="Утвердить места по номерам из /ffa-admin match и приложить основание")
+    async def result(i:discord.Interaction,match:str,places:str,proof:str):
+        organizer(i);s=db.read();k=match.strip().upper()
+        require(k in s.get("groups",{}),"Матч не найден.")
+        require(re.fullmatch(r"[1-8](?:\s*,\s*[1-8]){0,7}",places.strip()),"Введи номера в порядке финиша: 2,1,4,3.")
+        roster=s["groups"][k];positions=[int(v)-1 for v in places.split(",")]
+        require(all(n<len(roster) for n in positions),"В списке есть номер вне состава.")
+        db.score(k,[roster[n] for n in positions],proof);access.pop(k,None)
+        s=db.read()
+        msg="Места утверждены."
+        if s["phase"]=="final" and k!="FINAL":msg+=" Состав финала готов."
+        if s["phase"]=="done":msg+=f" Победитель: {nick(s,s['winner'])}."
+        await reply(i,msg)
+
+    @admin.command(name="publish",description="Опубликовать составы или результаты в текущем канале без личных данных")
+    async def publish(i:discord.Interaction,results:bool=False):
+        organizer(i);s=db.read()
+        if results:
+            require(s.get("results"),"Утверждённых результатов пока нет.")
+            msg="\n\n".join(f"**{match_label(s,k)}**\n"+"\n".join(f"{n}. {nick(s,u)}" for n,u in enumerate(v["order"],1)) for k,v in s["results"].items())
+        else:
+            require(s.get("groups"),"Жеребьёвки ещё нет.")
+            msg=groups_text(s)
+        # Do not truncate a full 32-player draw; Discord limits each message to 2,000 chars.
+        chunks=[]
+        for block in msg.split("\n\n"):
+            if chunks and len(chunks[-1])+len(block)<1850: chunks[-1]+="\n\n"+block
+            else:chunks.append(block)
+        for ch in chunks:await reply(i,ch,private=False)
+
+    @tree.error
+    async def error(i, err):
+        cause=getattr(err,"original",err)
+        if isinstance(cause,RuleError):
+            await reply(i,str(cause))
+        else:
+            log.error("Discord command failed (%s)",type(cause).__name__)
+            await reply(i,"Не удалось выполнить команду. Проверь журнал процесса, не отправляй токены или пароли.")
+
+    tree.add_command(player,guild=guild)
+    tree.add_command(admin,guild=guild)
+
+    async def setup_hook():
+        await tree.sync(guild=guild)
+    client.setup_hook=setup_hook
+    return client,tree,guild
+
+def main():
+    token=os.environ.get("DISCORD_TOKEN")
+    guild=os.environ.get("DISCORD_GUILD_ID")
+    if not token or not guild:
+        raise SystemExit("Настрой DISCORD_TOKEN и DISCORD_GUILD_ID. Токен не передавай в чат.")
+    os.umask(0o077)
+    path=Path(os.getenv("ARENA1_DB","data/arena1.sqlite3"))
+    path.parent.mkdir(parents=True,exist_ok=True)
+    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID","0")),Tournament(path))
+    bot.run(token)
+
+if __name__=="__main__":
+    main()

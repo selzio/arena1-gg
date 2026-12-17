@@ -1,0 +1,159 @@
+"""Persistent single-event state machine. All mutations are transactional."""
+import json, math, re, sqlite3, subprocess, time
+from contextlib import closing, contextmanager
+from pathlib import Path
+
+RULES = "Almost Lost · FFA · 8 игроков + 8 наблюдателей · Ready всех игроков · 55 фрагов или 10 минут"
+DRAW = Path(__file__).with_name("draw.cjs")
+STAGES = ("registration", "checkin", "groups", "final", "done")
+
+class RuleError(ValueError):
+    pass
+
+def require(ok, message):
+    if not ok:
+        raise RuleError(message)
+
+def steam_id(value):
+    value = value.strip()
+    m = re.fullmatch(r"(?:https://steamcommunity\.com/profiles/)?(7656[0-9]{13})/?", value)
+    require(m, "Нужен SteamID64 или ссылка steamcommunity.com/profiles/…")
+    n = int(m[1])
+    require(76561197960265728 < n <= 76561202255233023, "Недействительный индивидуальный SteamID64.")
+    return m[1]
+
+def utc_text(value):
+    from datetime import datetime, timezone
+    try:
+        return int(datetime.strptime(value, "%Y-%m-%d %H:%M").replace(tzinfo=timezone.utc).timestamp())
+    except ValueError:
+        raise RuleError("Укажи UTC: YYYY-MM-DD HH:MM.") from None
+
+class Tournament:
+    def __init__(self, filename):
+        self.filename = filename
+        with closing(sqlite3.connect(filename)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS tournament (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
+
+    @contextmanager
+    def transaction(self):
+        with closing(sqlite3.connect(self.filename, timeout=5)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT data FROM tournament WHERE id=1").fetchone()
+            state = json.loads(row[0]) if row else {}
+            yield state
+            if state:
+                db.execute("INSERT INTO tournament VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", (json.dumps(state, ensure_ascii=False),))
+
+    def read(self):
+        with closing(sqlite3.connect(self.filename)) as db:
+            row = db.execute("SELECT data FROM tournament WHERE id=1").fetchone()
+        return json.loads(row[0]) if row else {}
+
+    def create(self, title, cap=32):
+        require(2 <= cap <= 32 and 1 <= len(title.strip()) <= 80, "Допустимо 2–32 игрока и название до 80 знаков.")
+        with self.transaction() as s:
+            require(not s, "Турнир уже создан. Для следующего события нужен новый файл базы.")
+            s.update(title=title.strip(), cap=cap, phase="registration", players={}, groups={}, observers={}, schedule={}, results={}, checkin_until=None)
+
+    def register(self, uid, nick, steam):
+        steam = steam_id(steam)
+        nick = " ".join(nick.split())
+        require(1 <= len(nick) <= 32, "Ник должен содержать от 1 до 32 знаков.")
+        with self.transaction() as s:
+            require(s.get("phase") == "registration", "Регистрация закрыта.")
+            old = s["players"].get(uid)
+            require(old or len(s["players"]) < 256, "Очередь заполнена. Обратись к организатору.")
+            require(not any(p["steam"] == steam and k != uid for k,p in s["players"].items()), "На этот SteamID уже есть заявка.")
+            s["players"][uid] = dict(name=nick, steam=steam, checked=False,
+                                     priority=old["priority"] if old else max((p["priority"] for p in s["players"].values()),default=0)+1)
+
+    def withdraw(self, uid):
+        with self.transaction() as s:
+            require(s.get("phase") in ("registration","checkin"), "После жеребьёвки сообщи об отказе организатору.")
+            require(uid in s["players"], "Активной заявки нет.")
+            del s["players"][uid]
+
+    def open_checkin(self, deadline):
+        require(deadline > time.time(), "Окончание check-in должно быть в будущем.")
+        with self.transaction() as s:
+            require(s.get("phase") == "registration", "Check-in можно открыть только после регистрации.")
+            s.update(phase="checkin",checkin_until=deadline)
+
+    def checkin(self, uid):
+        with self.transaction() as s:
+            require(s.get("phase") == "checkin" and time.time() < s["checkin_until"], "Check-in сейчас закрыт.")
+            require(uid in s["players"], "Для check-in нужна заявка.")
+            s["players"][uid]["checked"] = True
+
+    def draw(self, seed, quotas, ratings=None):
+        require(1 <= len(seed.strip()) <= 64, "Код жеребьёвки: 1–64 символа.")
+        with self.transaction() as s:
+            require(s.get("phase") == "checkin" and time.time() >= s["checkin_until"], "Дождись конца check-in.")
+            entrants = sorted((uid for uid, p in s["players"].items() if p["checked"]),key=lambda uid:s["players"][uid]["priority"])
+            starters, reserve = entrants[:s["cap"]], entrants[s["cap"]:]
+            n=len(starters); require(n >= 2,"Нужно хотя бы два игрока с check-in.")
+            count=math.ceil(n/8)
+            if count == 4 and n == 32:
+                require(quotas in ([],[2,2,2,2]),"При 32 участниках проходят по двое; формат зафиксирован.")
+                quotas=[2]*4
+            elif count == 1:
+                require(not quotas,"При 2–8 игроках один финальный матч: квоты не нужны.")
+            else:
+                require(len(quotas) == count and all(q >= 2 for q in quotas) and sum(quotas)==8,
+                        f"Для {count} групп укажи квоты до матчей: по 2+ из каждой, всего 8.")
+            if count > 1:
+                rows = [dict(uid=uid,name=s["players"][uid]["name"],rating=(ratings or {}).get(s["players"][uid]["steam"])) for uid in starters]
+                cmd=subprocess.run(["node",str(DRAW)],input=json.dumps(dict(rows=rows, seed=seed)),
+                                   capture_output=True,text=True,timeout=5,check=True)
+                groups=json.loads(cmd.stdout)
+                require(all(q<=len(g["players"]) for q,g in zip(quotas,groups)),"Квота больше состава группы.")
+                s["groups"]={g["name"]:[p["uid"] for p in g["players"]] for g in groups}
+            else:
+                s["groups"]={"FINAL":starters}
+            s.update(seed=seed,quotas=dict(zip(s["groups"],quotas)),reserve=reserve,ratings=ratings or {},initial_groups=dict(s["groups"]),substitutions=[],phase="groups" if count>1 else "final")
+
+    def substitute(self, match, outgoing):
+        with self.transaction() as s:
+            require(s.get("phase") in ("groups","final") and match in s["groups"] and match not in s["results"], "Нет незавершённого матча.")
+            require(match!="FINAL" or len(s["groups"])==1,"После квалификации замены финалистов требуют отдельного решения организатора.")
+            roster=s["groups"][match]
+            require(outgoing in roster and s.get("reserve"),"Игрока нет в составе или резерв пуст.")
+            incoming=s["reserve"].pop(0)
+            roster[roster.index(outgoing)]=incoming
+            if incoming in s["observers"].get(match,[]):
+                s["observers"][match].remove(incoming)
+            s["substitutions"].append(dict(match=match,outgoing=outgoing,incoming=incoming))
+            return incoming
+
+    def schedule_match(self, match, when):
+        with self.transaction() as s:
+            require(s.get("phase") in ("groups","final") and match in s["groups"] and match not in s["results"], "Нет незавершённого матча с таким кодом.")
+            require(when > time.time(), "Матч должен быть в будущем.")
+            s["schedule"][match]=when
+
+    def score(self, match, order, proof):
+        require(1 <= len(proof.strip()) <= 250, "Укажи ссылку, демку или пометку о проверке (до 250 знаков).")
+        with self.transaction() as s:
+            phase=s.get("phase")
+            require((phase=="groups" and match!="FINAL" or phase=="final" and match=="FINAL") and match in s["groups"],"Не тот этап или матч.")
+            require(match not in s["results"], "Счёт уже принят. Автоматической перезаписи нет.")
+            roster=s["groups"][match]
+            require(sorted(roster)==sorted(order), "Укажи все номера из списка матча без повторений. Если есть ничья, сначала реши её по регламенту.")
+            s["results"][match]={"order":order,"proof":proof.strip()}
+            if match=="FINAL":
+                s.update(phase="done", winner=order[0])
+            elif all(k in s["results"] for k in s["groups"]):
+                s["groups"]["FINAL"]=[uid for k,r in s["results"].items() for uid in r["order"][:s["quotas"][k]]]
+                s["phase"]="final"
+
+    def admit_observer(self, match, uid, allow=True):
+        with self.transaction() as s:
+            require(s.get("phase") in ("groups","final") and match in s["groups"] and match not in s["results"], "Нет незавершённого матча.")
+            require(uid not in s["groups"][match],"У этого участника уже есть игровое место.")
+            observers=s["observers"].setdefault(match,[])
+            if allow and uid not in observers:
+                require(len(observers)<8,"В матче уже восемь наблюдателей.")
+                observers.append(uid)
+            if not allow and uid in observers:
+                observers.remove(uid)
