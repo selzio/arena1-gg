@@ -136,7 +136,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
     @player.command(name="rules",description="Регламент и текущий этап / Rules and status")
     async def rules(i:discord.Interaction):
         member(i);s=event_db(i).read()
-        stage={"registration":"регистрация открыта","checkin":"идёт check-in","groups":"групповой этап","final":"финал","done":"турнир завершён"}.get(s.get("phase"),"регистрация ещё не открыта")
+        stage={"registration":"регистрация открыта","checkin":"идёт check-in","groups":"групповой этап","final":"финал","done":"турнир завершён","cancelled":"турнир отменён"}.get(s.get("phase"),"регистрация ещё не открыта")
         if s.get("phase")=="checkin":
             stage+=f" до <t:{s['checkin_until']}:F>" if time.time()<s["checkin_until"] else " завершён, ждём жеребьёвку"
         await reply(i,f"**ARENA1 FFA** · {stage}\n{RULES}\nДо 32 игроков. При полном наборе 4×8, топ-2 из каждой группы. Правила: https://arena1.gg/")
@@ -240,6 +240,74 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
         require(event_db(i).read().get("announcement_message"),"У этапа ещё нет опубликованного анонса.")
         await i.response.defer(ephemeral=True)
         await reply(i,await refresh_announcement(event_db(i)) or "Анонс обновлён.")
+
+    def clear_event_access(stage):
+        for key in list(access):
+            if key[0]==str(stage.filename):
+                access.pop(key,None)
+
+    @admin.command(name="cancel",description="Отменить этап и закрыть запись, не удаляя заявки и результаты")
+    async def cancel_event(i:discord.Interaction,confirm:bool=False):
+        organizer(i)
+        stage=event_db(i);s=stage.read()
+        require(s.get("phase") in ("registration","checkin","groups","final"),"Нет активного этапа для отмены.")
+        title=discord.utils.escape_markdown(s["title"])
+        if not confirm:
+            await reply(i,f"Этап: **{title}**. Для отмены повтори /ffa-admin cancel с confirm:true. Заявки и результаты сохранятся.");return
+        stage.cancel(s["title"])
+        clear_event_access(stage)
+        await i.response.defer(ephemeral=True)
+        warning=await refresh_announcement(stage)
+        await reply(i,f"Этап **{title}** отменён. Запись и check-in закрыты; данные сохранены."
+                    +("\n"+warning if warning else ""))
+
+    @admin.command(name="archive",description="Архивировать отменённый или завершённый этап и освободить канал")
+    async def archive_event(i:discord.Interaction,confirm:bool=False):
+        organizer(i)
+        stage=event_db(i);s=stage.read()
+        require(s.get("phase") in ("done","cancelled"),"Сначала заверши или отмени этап.")
+        title=discord.utils.escape_markdown(s["title"])
+        if not confirm:
+            await reply(i,f"Этап: **{title}**. Повтори /ffa-admin archive с confirm:true. Анонс не удалится, канал освободится.");return
+        await i.response.defer(ephemeral=True)
+        warning=await refresh_announcement(stage,allow_missing=True)
+        require(not warning,"Архив не изменён: не удалось снять кнопки с анонса. "+(warning or ""))
+        number=stage.archive_current(s)
+        clear_event_access(stage)
+        await reply(i,f"Этап **{title}** сохранён в архиве под номером {number}. В этом канале можно открыть новый этап.")
+
+    @admin.command(name="archive-list",description="Посмотреть архив этапов этого канала")
+    async def archived_events(i:discord.Interaction):
+        organizer(i)
+        rows=event_db(i).archives()
+        if not rows:
+            await reply(i,"Архив этого канала пуст.");return
+        await send_lines(i,"**Архив этапов**",[
+            f"#{number} · {discord.utils.escape_markdown(title)} · {'отменён' if phase=='cancelled' else 'завершён'} · <t:{date}:d>"
+            for number,date,title,phase in rows
+        ])
+
+    @admin.command(name="archive-results",description="Посмотреть результаты архивного этапа по номеру")
+    async def archived_results(i:discord.Interaction,number:int):
+        organizer(i)
+        s=event_db(i).archive_by_number(number)
+        heading=f"**{discord.utils.escape_markdown(s['title'])}** · архив #{number}"
+        if not s.get("results"):
+            await reply(i,heading+"\nРезультатов матчей нет.");return
+        lines=[]
+        for k,row in s["results"].items():
+            lines.append(f"**{match_label(s,k)}**")
+            lines.extend(f"{n}. {nick(s,uid)}" for n,uid in enumerate(row["order"],1))
+        await send_lines(i,heading,lines)
+
+    async def send_lines(i,heading,lines):
+        chunk=heading
+        for line in lines:
+            if len(chunk)+len(line)+1>1850:
+                await reply(i,chunk)
+                chunk="**Продолжение**"
+            chunk+="\n"+line
+        await reply(i,chunk)
 
     @admin.command(name="checkin",description="Закрыть запись и открыть check-in до указанного UTC")
     async def start_checkin(i:discord.Interaction,until_utc:str):
@@ -415,12 +483,6 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
                 await j.response.send_modal(MissingNicknameForm(self.uid,self.sid))
             await button_action(i,show)
 
-    class NicknameForm(discord.ui.Modal,title="Изменить игровой ник"):
-        nickname=discord.ui.TextInput(label="Новый игровой ник",max_length=32)
-
-        async def on_submit(self,i):
-            await button_action(i,set_nickname.callback,self.nickname.value)
-
     class CheckinForm(discord.ui.Modal,title="Открыть check-in"):
         deadline=discord.ui.TextInput(label="Дедлайн UTC: YYYY-MM-DD HH:MM",max_length=30)
 
@@ -456,17 +518,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
         async def attendance(self,i,button):
             await button_action(i,checkin.callback)
 
-        @discord.ui.button(label="Моя заявка",style=discord.ButtonStyle.secondary,custom_id="arena1:ffa:v1:status")
-        async def application(self,i,button):
-            await button_action(i,status.callback)
-
         @discord.ui.button(label="Группы и расписание",style=discord.ButtonStyle.secondary,custom_id="arena1:ffa:v1:schedule")
         async def schedule(self,i,button):
             await button_action(i,show_schedule)
-
-        @discord.ui.button(label="Изменить ник",style=discord.ButtonStyle.secondary,custom_id="arena1:ffa:v1:nickname")
-        async def rename(self,i,button):
-            await button_action(i,show_form,NicknameForm,False)
 
         @discord.ui.button(label="Участники",style=discord.ButtonStyle.secondary,custom_id="arena1:ffa:v1:participants",row=1)
         async def roster(self,i,button):
@@ -482,14 +536,17 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
             "groups":"Жеребьёвка завершена. Смотри группы и расписание.",
             "final":"Смотри состав и время финала в расписании.",
             "done":"Турнир завершён.",
+            "cancelled":"Этап отменён. Запись и check-in закрыты.",
         }[phase]
         text=f"**{name}**\n<t:{s['event_starts']}:F>\n\n{description}\n\n{status}"
         return text
 
     def announcement_view(s):
-        view=PlayerPanel()
         phase=s["phase"]
-        visible={"status","schedule","nickname","participants"}
+        if phase in ("done","cancelled"):
+            return None
+        view=PlayerPanel()
+        visible={"schedule","participants"}
         if phase=="registration":
             visible.add("register")
         elif phase=="checkin":
@@ -519,7 +576,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
             stage.save_announcement(channel.id,post.id)
         await reply(i,f"Анонс опубликован: {post.jump_url}. Регистрация открыта.")
 
-    async def refresh_announcement(stage):
+    async def refresh_announcement(stage,allow_missing=False):
         async with announcement_lock:
             s=stage.read()
             if not s.get("announcement_message"):
@@ -531,24 +588,30 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
                 post=channel.get_partial_message(s["announcement_message"])
                 await post.edit(content=announcement_content(s),view=announcement_view(s),
                                 allowed_mentions=discord.AllowedMentions.none())
+            except discord.NotFound as e:
+                if allow_missing and e.code==10008:
+                    return None
+                return "Анонс не найден. Проверь канал и старый пост."
             except (discord.HTTPException,AttributeError):
                 return "Анонс не обновился. Проверь канал и попробуй /ffa-admin announce-refresh."
             return None
 
     async def show_schedule(i):
-        member(i)
+        uid=member(i)
         s=event_db(i).read()
         if not s.get("groups"):
             await reply(i,"Расписание появится после жеребьёвки.")
             return
         lines=["**ARENA1 FFA · Группы и расписание**"]
+        own=[match_label(s,k) for k,players in s["groups"].items() if uid in players]
+        if own:
+            lines.append("**Твои матчи:** "+" · ".join(own))
         for match in sorted(s["groups"],key=lambda k:(k=="FINAL",k)):
             roster=s["groups"][match]
             names=", ".join(nick(s,u) for u in roster)
             lines.append(f"**{match_label(s,match)}** ({len(roster)}): {names}")
         if "FINAL" not in s["groups"]:
             lines.append("Финал: состав после завершения групповых матчей.")
-        lines.append("Свою группу можно проверить через «Моя заявка».")
         # Keep one private response per group if names do not fit in one response.
         chunk=""
         for line in lines:

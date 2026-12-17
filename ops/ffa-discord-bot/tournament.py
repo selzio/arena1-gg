@@ -5,7 +5,7 @@ from pathlib import Path
 
 RULES = "Almost Lost · FFA · 8 игроков + 8 наблюдателей · Ready всех игроков · 55 фрагов или 10 минут"
 DRAW = Path(__file__).with_name("draw.cjs")
-STAGES = ("registration", "checkin", "groups", "final", "done")
+STAGES = ("registration", "checkin", "groups", "final", "done", "cancelled")
 
 class RuleError(ValueError):
     pass
@@ -48,6 +48,7 @@ class Tournament:
                     db.execute(f"ALTER TABLE player_profiles ADD COLUMN {name} {kind}")
         with closing(sqlite3.connect(filename)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS tournament (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS tournament_archive (id INTEGER PRIMARY KEY AUTOINCREMENT, archived_at INTEGER NOT NULL, data TEXT NOT NULL)")
         existing=self.read().get("players",{})
         if existing:
             with closing(sqlite3.connect(self.profiles,timeout=5)) as db, db:
@@ -74,7 +75,9 @@ class Tournament:
     def read(self):
         with closing(sqlite3.connect(self.filename)) as db:
             row = db.execute("SELECT data FROM tournament WHERE id=1").fetchone()
-        state=json.loads(row[0]) if row else {}
+        return self.with_profile_names(json.loads(row[0]) if row else {})
+
+    def with_profile_names(self,state):
         players=state.get("players",{})
         if players:
             params=",".join("?" for _ in players)
@@ -83,6 +86,38 @@ class Tournament:
                 for uid,name in db.execute(f"SELECT discord_id,nickname FROM player_profiles WHERE discord_id IN ({params})",tuple(players)):
                     players[uid]["name"]=name
         return state
+
+    def cancel(self,expected_title):
+        with self.transaction() as s:
+            require(s.get("title")==expected_title and s.get("phase") in ("registration","checkin","groups","final"),
+                    "Активный этап уже изменился или завершён.")
+            s["phase"]="cancelled"
+            s["cancelled_at"]=int(time.time())
+
+    def archive_current(self,expected):
+        with closing(sqlite3.connect(self.filename,timeout=5)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT data FROM tournament WHERE id=1").fetchone()
+            require(row,"Нет этапа для архивации.")
+            state=json.loads(row[0])
+            require(state.get("phase") in ("done","cancelled"),"Сначала заверши или отмени этап.")
+            require(all(state.get(k)==expected.get(k) for k in ("title","announcement_message","event_starts","phase")),
+                    "Этап изменился. Сверь название и повтори команду.")
+            number=db.execute("INSERT INTO tournament_archive(archived_at,data) VALUES(?,?)",(int(time.time()),row[0])).lastrowid
+            db.execute("DELETE FROM tournament WHERE id=1")
+            return number
+
+    def archives(self):
+        with closing(sqlite3.connect(self.filename,timeout=5)) as db:
+            rows=db.execute("""SELECT id,archived_at,json_extract(data,'$.title'),json_extract(data,'$.phase')
+                               FROM tournament_archive ORDER BY id DESC LIMIT 40""").fetchall()
+        return rows
+
+    def archive_by_number(self,number):
+        with closing(sqlite3.connect(self.filename,timeout=5)) as db:
+            row=db.execute("SELECT data FROM tournament_archive WHERE id=?",(number,)).fetchone()
+        require(row,"Этап с таким номером не найден в архиве этого канала.")
+        return self.with_profile_names(json.loads(row[0]))
 
     def create(self, title, cap=32):
         require(2 <= cap <= 32 and 1 <= len(title.strip()) <= 80, "Допустимо 2–32 игрока и название до 80 знаков.")

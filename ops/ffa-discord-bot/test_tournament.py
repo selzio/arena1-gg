@@ -130,7 +130,7 @@ class Rules(unittest.TestCase):
                 kwargs=i.response.send_message.await_args.kwargs
                 self.assertTrue(kwargs["ephemeral"])
                 buttons={button.label:button for button in kwargs["view"].children}
-                self.assertEqual(set(buttons),{"Записаться","Подтвердить участие","Моя заявка","Группы и расписание","Изменить ник","Участники"})
+                self.assertEqual(set(buttons),{"Записаться","Подтвердить участие","Группы и расписание","Участники"})
                 self.assertTrue(kwargs["view"].is_persistent())
                 await buttons["Участники"].callback(i)
                 listing=i.response.send_message.await_args.args[0]
@@ -140,7 +140,7 @@ class Rules(unittest.TestCase):
                 self.assertTrue(i.response.send_message.await_args.kwargs["ephemeral"])
                 with self.assertRaises(RuleError):
                     await player.get_command("participants").callback(interaction(88))
-                await buttons["Моя заявка"].callback(i)
+                await player.get_command("status").callback(i)
                 self.assertIn(f"Группа {match} · <t:{starts}:F>",i.response.send_message.await_args.args[0])
                 await buttons["Группы и расписание"].callback(i)
                 self.assertIn(f"<t:{starts}:F>",i.response.send_message.await_args.args[0])
@@ -196,7 +196,7 @@ class Rules(unittest.TestCase):
                 form.description_field._value="Synthetic announcement"
                 await form.on_submit(actor)
                 channel.send.assert_awaited_once()
-                self.assertEqual(fields(channel.send.await_args.kwargs["view"]),{"register","status","schedule","nickname","participants"})
+                self.assertEqual(fields(channel.send.await_args.kwargs["view"]),{"register","schedule","participants"})
                 saved=self.db.read()
                 self.assertEqual(saved["announcement_message"],777)
                 self.assertIn("1",saved["players"])
@@ -208,7 +208,7 @@ class Rules(unittest.TestCase):
                 await admin.get_command("checkin").callback(actor,utc(now+3600))
                 channel.send.assert_awaited_once()
                 channel.get_partial_message.assert_called_once_with(777)
-                self.assertEqual(fields(post.edit.await_args.kwargs["view"]),{"checkin","status","schedule","nickname","participants"})
+                self.assertEqual(fields(post.edit.await_args.kwargs["view"]),{"checkin","schedule","participants"})
                 self.assertIn("Регистрация закрыта",post.edit.await_args.kwargs["content"])
                 self.assertEqual(Tournament(self.path).read()["phase"],"checkin")
         asyncio.run(verify())
@@ -335,5 +335,37 @@ class Rules(unittest.TestCase):
                 self.assertEqual(self.db.read()["announcement_message"],777)
                 self.assertFalse(other.read())
         asyncio.run(verify())
+
+    def test_cancel_archive_and_reuse_channel_without_losing_results(self):
+        self.registrations(2)
+        with self.assertRaises(RuleError):
+            self.db.archive_current(self.db.read())
+        self.db.cancel("ARENA1")
+        cancelled=self.db.read()
+        self.assertEqual(cancelled["phase"],"cancelled")
+        self.assertEqual(len(cancelled["players"]),2)
+        with self.assertRaises(RuleError):
+            self.db.register("3","Unused",str(OFFSET+3))
+        with self.assertRaises(RuleError):
+            self.db.open_checkin(int(time.time())+500)
+        n=self.db.archive_current(cancelled)
+        self.assertFalse(self.db.read())
+        self.assertEqual(self.db.archives()[0][0],n)
+        self.assertEqual(self.db.archive_by_number(n)["players"],cancelled["players"])
+        self.db.create("Next stage")
+        self.db.register("1","New name",str(OFFSET+1))
+        self.assertEqual(self.db.archive_by_number(n)["players"]["1"]["name"],"New name")
+        self.db.register("2","",str(OFFSET+2))
+        until=self.checked(2)
+        with patch("tournament.time.time",return_value=until):
+            self.db.draw("second-stage",[])
+        order=self.db.read()["groups"]["FINAL"]
+        self.db.score("FINAL",order,"test final")
+        done=self.db.read()
+        with self.assertRaises(RuleError):
+            self.db.cancel("Next stage")
+        n2=self.db.archive_current(done)
+        self.assertEqual(self.db.archive_by_number(n2)["results"],done["results"])
+        self.assertEqual(self.db.archive_by_number(n2)["winner"],done["winner"])
 
 if __name__=="__main__":unittest.main()
