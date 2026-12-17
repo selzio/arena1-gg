@@ -8,7 +8,7 @@ const copy = {
   ru: {
     title: "ARENA1 FFA · Чемпионат по Quake Live",
     eyebrow: "Чемпионат по Quake Live · Free For All",
-    lead: "Независимый чемпионат по Quake Live в режиме Free For All: до 32 игроков, групповой этап и финал.",
+    lead: "Многоэтапный чемпионат по Quake Live в режиме Free For All",
     gameLink: "Quake Live в Steam",
     discord: "В Discord",
     stats: "Параметры матча",
@@ -31,7 +31,7 @@ const copy = {
   en: {
     title: "ARENA1 FFA · Quake Live Championship",
     eyebrow: "Quake Live · Free For All Championship",
-    lead: "An independent Quake Live Free For All championship for up to 32 players, with a group stage and a final.",
+    lead: "A multi-stage Quake Live Free For All championship",
     gameLink: "Quake Live on Steam",
     discord: "Join Discord",
     stats: "Match settings",
