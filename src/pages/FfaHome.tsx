@@ -11,7 +11,6 @@ const copy = {
     lead: "Независимый чемпионат по Quake Live в режиме Free For All: до 32 игроков, групповой этап и финал.",
     gameLink: "Quake Live в Steam",
     discord: "В Discord",
-    shotCredit: "ARENA1 · Турнирная обложка",
     stats: "Параметры матча",
     metrics: [["Участники", "До 32"], ["Фраглимит", "55 фрагов"], ["Таймлимит", "15 минут"]],
     rules: "Как играем",
@@ -35,7 +34,6 @@ const copy = {
     lead: "An independent Quake Live Free For All championship for up to 32 players, with a group stage and a final.",
     gameLink: "Quake Live on Steam",
     discord: "Join Discord",
-    shotCredit: "ARENA1 · Tournament artwork",
     stats: "Match settings",
     metrics: [["Players", "Up to 32"], ["Frag limit", "55 frags"], ["Time limit", "15 minutes"]],
     rules: "Match rules",
@@ -78,7 +76,6 @@ export default function FfaHome() {
                 <img src="/assets/ffa-brand/arena1-ffa-two-line.svg" alt="ARENA1 FFA" width="736" height="278" />
               </h1>
             </div>
-            <figcaption>{t.shotCredit}</figcaption>
           </figure>
           <div className="ffa-hero-details">
             <p className="ffa-lead">{t.lead}</p>

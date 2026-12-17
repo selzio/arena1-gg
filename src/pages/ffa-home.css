@@ -49,3 +49,5 @@
 .ffa-game-badge{position:absolute;inset:clamp(.7rem,2vw,1.25rem) auto auto clamp(.75rem,2vw,1.25rem);display:flex;align-items:center;min-height:32px;border:1px solid #ffffff45;border-radius:.27rem;background:#101010de;z-index:1}
 .ffa-game-badge:hover{border-color:#ff785f}
 .ffa-game-badge img{display:block;width:clamp(118px,13vw,151px);height:auto}
+
+.ffa-landing .ffa-hero-details .ffa-lead{max-width:100%;margin:0;padding:clamp(.75rem,2vw,1rem) clamp(.8rem,2.3vw,1.25rem);border-left:3px solid var(--a1-accent,var(--ffa-accent,#ff785f));border-radius:.25rem;background:var(--a1-panel,var(--bg-card,#171717));color:var(--a1-heading,var(--text-heading,#fff));font-size:clamp(1.02rem,2.4vw,1.34rem);font-weight:650;line-height:1.43;text-wrap:pretty}noscript .hero .lead{padding:.7rem 1rem;border-left:3px solid #ff785f;font-size:1.15rem;font-weight:650}
