@@ -42,8 +42,19 @@ class Tournament:
         require(Path(self.profiles).resolve()!=Path(filename).resolve(),"База профилей и база турнира должны быть отдельными файлами.")
         with closing(sqlite3.connect(self.profiles, timeout=5)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS player_profiles (discord_id TEXT PRIMARY KEY, nickname TEXT NOT NULL)")
+            columns={row[1] for row in db.execute("PRAGMA table_info(player_profiles)")}
+            for name,kind in (("steam_id","TEXT"),("steam_nickname","TEXT"),("steam_checked","INTEGER NOT NULL DEFAULT 0")):
+                if name not in columns:
+                    db.execute(f"ALTER TABLE player_profiles ADD COLUMN {name} {kind}")
         with closing(sqlite3.connect(filename)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS tournament (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
+        existing=self.read().get("players",{})
+        if existing:
+            with closing(sqlite3.connect(self.profiles,timeout=5)) as db, db:
+                for uid,p in existing.items():
+                    db.execute("""INSERT INTO player_profiles (discord_id,nickname,steam_id) VALUES(?,?,?)
+                                  ON CONFLICT(discord_id) DO UPDATE SET steam_id=COALESCE(player_profiles.steam_id,excluded.steam_id)""",
+                               (uid,p["name"],p["steam"]))
 
     def attach_profiles(self,db):
         db.execute("ATTACH DATABASE ? AS profiles",(self.profiles,))
@@ -101,7 +112,7 @@ class Tournament:
                     "Канал анонса не совпадает или пост уже сохранён.")
             s["announcement_message"]=message
 
-    def register(self, uid, nick, steam, fallback_name=""):
+    def register(self, uid, nick, steam, fallback_name="",steam_nickname=None):
         steam = steam_id(steam)
         with self.transaction(with_profiles=True) as (s,db):
             require(s.get("phase") == "registration", "Регистрация закрыта.")
@@ -109,8 +120,13 @@ class Tournament:
             require(old or len(s["players"]) < 256, "Очередь заполнена. Обратись к организатору.")
             require(not any(p["steam"] == steam and k != uid for k,p in s["players"].items()), "На этот SteamID уже есть заявка.")
             saved=db.execute("SELECT nickname FROM profiles.player_profiles WHERE discord_id=?",(uid,)).fetchone()
-            name=player_nickname(nick.strip() or (saved[0] if saved else "") or (old["name"] if old else "") or fallback_name[:32])
-            db.execute("INSERT INTO profiles.player_profiles VALUES(?,?) ON CONFLICT(discord_id) DO UPDATE SET nickname=excluded.nickname",(uid,name))
+            candidate=(steam_nickname or "").strip()[:32] or nick.strip() or (saved[0] if saved else "") or (old["name"] if old else "") or fallback_name[:32]
+            require(candidate,"Steam не отдал имя. Укажи игровой ник вручную.")
+            name=player_nickname(candidate)
+            db.execute("""INSERT INTO profiles.player_profiles (discord_id,nickname,steam_id,steam_nickname,steam_checked) VALUES(?,?,?,?,?)
+                          ON CONFLICT(discord_id) DO UPDATE SET nickname=excluded.nickname,steam_id=excluded.steam_id,
+                          steam_nickname=CASE WHEN player_profiles.steam_id=excluded.steam_id THEN COALESCE(excluded.steam_nickname,player_profiles.steam_nickname) ELSE excluded.steam_nickname END,
+                          steam_checked=excluded.steam_checked""",(uid,name,steam,name if steam_nickname else None,int(time.time())))
             s["players"][uid] = dict(name=name, steam=steam, checked=False,
                                      priority=old["priority"] if old else max((p["priority"] for p in s["players"].values()),default=0)+1)
             return name
@@ -121,10 +137,31 @@ class Tournament:
             old=s.get("players",{}).get(uid)
             saved=db.execute("SELECT 1 FROM profiles.player_profiles WHERE discord_id=?",(uid,)).fetchone()
             require(old or saved,"Профиль появится после первой заявки.")
-            db.execute("INSERT INTO profiles.player_profiles VALUES(?,?) ON CONFLICT(discord_id) DO UPDATE SET nickname=excluded.nickname",(uid,name))
+            db.execute("""INSERT INTO profiles.player_profiles (discord_id,nickname,steam_id) VALUES(?,?,?)
+                          ON CONFLICT(discord_id) DO UPDATE SET nickname=excluded.nickname""",(uid,name,old["steam"] if old else None))
             if old:
                 old["name"]=name
         return name
+
+    def player_profile(self,uid):
+        with closing(sqlite3.connect(self.profiles,timeout=5)) as db:
+            row=db.execute("SELECT nickname,steam_id FROM player_profiles WHERE discord_id=?",(uid,)).fetchone()
+        return row or ("","")
+
+    def profiles_due(self,since,limit=16):
+        with closing(sqlite3.connect(self.profiles,timeout=5)) as db:
+            return db.execute("""SELECT discord_id,steam_id FROM player_profiles
+                                 WHERE steam_id IS NOT NULL AND steam_checked<=?
+                                 ORDER BY steam_checked,discord_id LIMIT ?""",(since,limit)).fetchall()
+
+    def sync_steam_nickname(self,uid,connected_steam_id,name):
+        candidate=" ".join((name or "").split())[:32].strip() or None
+        with closing(sqlite3.connect(self.profiles,timeout=5)) as db, db:
+            db.execute("""UPDATE player_profiles
+                          SET nickname=CASE WHEN ? IS NOT NULL AND (steam_nickname IS NULL OR steam_nickname<>?) THEN ? ELSE nickname END,
+                              steam_nickname=COALESCE(?,steam_nickname),steam_checked=?
+                          WHERE discord_id=? AND steam_id=?""",
+                       (candidate,candidate,candidate,candidate,int(time.time()),uid,connected_steam_id))
 
     def withdraw(self, uid):
         with self.transaction() as s:

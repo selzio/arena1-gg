@@ -229,4 +229,29 @@ class Rules(unittest.TestCase):
         with self.assertRaises(RuleError):
             side.update_nickname("99","Unregistered")
 
+    def test_steam_profile_resolution_and_nickname_sync(self):
+        from bot import parse_steam_profile, steam_profile_target
+        sid=str(OFFSET+1)
+        self.assertEqual(steam_profile_target(f"https://steamcommunity.com/profiles/{sid}/?foo=bar")[1],sid)
+        self.assertEqual(steam_profile_target("https://steamcommunity.com/id/sample/")[1],None)
+        with self.assertRaises(RuleError):
+            steam_profile_target("https://steamcommunity.com.example/id/sample/")
+        payload='<script>g_rgProfileData = '+json.dumps({"steamid":sid,"personaname":"Steam display"})+';</script>'
+        self.assertEqual(parse_steam_profile(payload,sid),(sid,"Steam display"))
+        self.assertIsNone(parse_steam_profile(payload,str(OFFSET+9)))
+        self.assertIsNone(parse_steam_profile("not found",sid))
+        self.db.create("steam")
+        with self.assertRaisesRegex(RuleError,"Укажи игровой ник"):
+            self.db.register("1","",sid)
+        self.assertEqual(self.db.register("1","",sid,steam_nickname="Steam display"),"Steam display")
+        self.assertEqual(self.db.player_profile("1"),("Steam display",sid))
+        self.db.update_nickname("1","Manual")
+        self.db.sync_steam_nickname("1",sid,"Steam display")
+        self.assertEqual(self.db.player_profile("1"),("Manual",sid))
+        self.db.sync_steam_nickname("1",sid,None)
+        self.db.sync_steam_nickname("1",str(OFFSET+9),"Wrong account")
+        self.assertEqual(self.db.player_profile("1"),("Manual",sid))
+        self.db.sync_steam_nickname("1",sid,"New from Steam")
+        self.assertEqual(self.db.read()["players"]["1"]["name"],"New from Steam")
+
 if __name__=="__main__":unittest.main()

@@ -1,13 +1,75 @@
 """Guild-scoped ARENA1 bot. No privileged Discord intents and no unsolicited posts."""
-import asyncio, logging, os, re, time
+import asyncio, json, logging, os, re, time
 from pathlib import Path
+from urllib.parse import urljoin, urlsplit
 
+import aiohttp
 import discord
 from discord import app_commands
-from tournament import RULES, RuleError, Tournament, require, utc_text
+from discord.ext import tasks
+from tournament import RULES, RuleError, Tournament, require, steam_id, utc_text
 
 log = logging.getLogger("arena1")
 BASE = Path(__file__).resolve().parent
+
+STEAM_COMMUNITY="https://steamcommunity.com"
+
+
+def steam_profile_target(value):
+    clean=value.strip()
+    if clean.startswith(("https://","http://")):
+        u=urlsplit(clean)
+        require(u.hostname=="steamcommunity.com" and u.netloc.lower()=="steamcommunity.com",
+                "Пришли ссылку на профиль с steamcommunity.com или SteamID64.")
+        if re.fullmatch(r"/id/[A-Za-z0-9_-]{2,64}/?",u.path):
+            return STEAM_COMMUNITY+u.path.rstrip("/")+"/",None
+        clean=u.path.strip("/").removeprefix("profiles/")
+    sid=steam_id(clean)
+    return f"{STEAM_COMMUNITY}/profiles/{sid}/",sid
+
+
+def parse_steam_profile(content,expected=None):
+    match=re.search(r"\bg_rgProfileData\s*=\s*({[^\n]+})\s*;",content)
+    if not match:
+        return None
+    try:
+        profile=json.loads(match.group(1))
+        sid=steam_id(profile.get("steamid",""))
+        name=" ".join(profile["personaname"].split())[:32].strip()
+        if not name or expected not in (None,sid):
+            return None
+        return sid,name
+    except (RuleError,ValueError,KeyError,TypeError,AttributeError):
+        return None
+
+
+async def lookup_steam_profile(value):
+    url,expected=steam_profile_target(value)
+    timeout=aiohttp.ClientTimeout(total=6)
+    try:
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            for _ in range(3):
+                async with session.get(url,allow_redirects=False) as response:
+                    if response.status in (301,302,303,307,308):
+                        location=urlsplit(urljoin(url,response.headers.get("Location","")))
+                        if location.scheme!="https" or location.netloc.lower()!="steamcommunity.com":
+                            break
+                        url=location.geturl()
+                        continue
+                    if response.status==200:
+                        body=bytearray()
+                        async for chunk in response.content.iter_chunked(16384):
+                            body.extend(chunk)
+                            if len(body)>1024*1024:
+                                return expected,None
+                        result=parse_steam_profile(body.decode("utf-8",errors="replace"),expected)
+                        if result:
+                            return result
+                    break
+    except (aiohttp.ClientError,asyncio.TimeoutError):
+        pass
+    return expected,None
+
 
 def has_organizer_access(interaction, organizer_role):
     user = interaction.user
@@ -75,8 +137,13 @@ def make_bot(guild_id, organizer_role, db):
     @player.command(name="register",description="Подать заявку игрока / Register with nickname and SteamID64")
     async def register(i:discord.Interaction,steam:str,nickname:str=""):
         uid=member(i)
-        name=db.register(uid,nickname,steam,fallback_name=i.user.display_name)
-        await reply(i,f"Заявка сохранена: {discord.utils.escape_markdown(name)}. Когда организатор откроет check-in, подтверди участие через /ffa checkin. Заявка не гарантирует место.")
+        require(db.read().get("phase")=="registration","Регистрация закрыта.")
+        await i.response.defer(ephemeral=True)
+        sid,profile_name=await lookup_steam_profile(steam)
+        require(sid,"Steam не подтвердил короткую ссылку. Пришли ссылку /profiles/… с числовым ID или SteamID64.")
+        name=db.register(uid,nickname,sid,steam_nickname=profile_name)
+        source="Ник взят из Steam." if profile_name else "Steam не отдал ник, использую указанный или сохранённый."
+        await reply(i,f"Заявка сохранена: {discord.utils.escape_markdown(name)}. {source} Когда откроется check-in, подтверди участие. Заявка не гарантирует место.")
 
     @player.command(name="nickname",description="Изменить игровой ник в профиле и результатах")
     async def set_nickname(i:discord.Interaction,nickname:str):
@@ -268,9 +335,15 @@ def make_bot(guild_id, organizer_role, db):
             await button_action(i,publish_announcement,self.name_field.value,self.starts_field.value,self.description_field.value)
 
     class RegistrationForm(discord.ui.Modal,title="Регистрация ARENA1 FFA"):
-        steam=discord.ui.TextInput(label="SteamID64 или ссылка с числовым ID",max_length=150)
-        nickname=discord.ui.TextInput(label="Игровой ник (необязательно)",required=False,max_length=32,
-                                      placeholder="Оставь пустым, чтобы использовать сохранённый ник")
+        steam=discord.ui.TextInput(label="Ссылка Steam или SteamID64",max_length=150)
+        nickname=discord.ui.TextInput(label="Игровой ник",required=False,max_length=32,
+                                      placeholder="Заполни, если Steam не отдаёт имя")
+
+        def __init__(self,uid):
+            super().__init__()
+            name,sid=db.player_profile(uid)
+            self.nickname.default=name or None
+            self.steam.default=sid or None
 
         async def on_submit(self,i):
             await button_action(i,register.callback,self.steam.value,self.nickname.value or "")
@@ -307,7 +380,10 @@ def make_bot(guild_id, organizer_role, db):
 
         @discord.ui.button(label="Записаться",style=discord.ButtonStyle.primary,custom_id="arena1:ffa:v1:register")
         async def registration(self,i,button):
-            await button_action(i,show_form,RegistrationForm,False)
+            async def registration_form(j):
+                uid=member(j)
+                await j.response.send_modal(RegistrationForm(uid))
+            await button_action(i,registration_form)
 
         @discord.ui.button(label="Подтвердить участие",style=discord.ButtonStyle.success,custom_id="arena1:ffa:v1:checkin")
         async def attendance(self,i,button):
@@ -459,9 +535,25 @@ def make_bot(guild_id, organizer_role, db):
     tree.add_command(player,guild=guild)
     tree.add_command(admin,guild=guild)
 
+    @tasks.loop(minutes=10)
+    async def sync_steam_names():
+        for uid,sid in db.profiles_due(int(time.time())-6*3600):
+            try:
+                _,name=await lookup_steam_profile(sid)
+                db.sync_steam_nickname(uid,sid,name)
+            except Exception as e:
+                log.warning("Steam profile synchronization failed (%s)",type(e).__name__)
+                db.sync_steam_nickname(uid,sid,None)
+            await asyncio.sleep(1)
+
+    @sync_steam_names.before_loop
+    async def wait_before_steam_sync():
+        await client.wait_until_ready()
+
     async def setup_hook():
         client.add_view(PlayerPanel())
         await tree.sync(guild=guild)
+        sync_steam_names.start()
     client.setup_hook=setup_hook
     return client,tree,guild
 
