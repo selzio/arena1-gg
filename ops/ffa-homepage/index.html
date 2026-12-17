@@ -58,6 +58,27 @@
 .ffa-landing .ffa-hero .ffa-cover-text,.ffa-landing .ffa-hero .ffa-game-badge{position:relative;z-index:1}
 </style>
 <link rel="stylesheet" href="/assets/ffa-editorial/arena-clean-cards-v1.css">
+<style id="ffa-cover-centered-caption">
+.ffa-landing .ffa-hero .ffa-cover{
+  grid-template-columns:minmax(0,1fr) auto;
+  grid-template-areas:"brand game" "caption caption" "poster poster";
+}
+.ffa-landing .ffa-hero .ffa-cover .ffa-cover-text{display:contents}
+.ffa-landing .ffa-hero .ffa-cover .ffa-cover-text h1{
+  grid-area:brand;justify-self:start;margin:0 0 0 clamp(.65rem,2.3vw,1.45rem);
+}
+.ffa-landing .ffa-hero .ffa-cover .ffa-cover-text .ffa-eyebrow{
+  grid-area:caption;justify-self:center;text-align:center;min-width:0;
+  margin:0 .4rem;font-size:clamp(.68rem,1.1vw,.83rem);text-wrap:balance;
+}
+.ffa-landing .ffa-hero .ffa-cover .ffa-game-badge{justify-self:end}
+@media(min-width:840px){
+  .ffa-landing .ffa-hero .ffa-cover{
+    grid-template-columns:minmax(0,1fr) minmax(0,1.9fr) minmax(0,1fr);
+    grid-template-areas:"brand caption game" "poster poster poster";
+  }
+}
+</style>
 </head><body><div id="root"></div><noscript><main><section class="hero" aria-labelledby="hero"><p class="eyebrow">Чемпионат по Quake Live · Free For All</p><h1 id="hero">A1 FFA</h1><figure><img src="/assets/ffa-editorial/arena1-no-allies-wall-cutout.webp" width="1850" height="617" style="width:100%;max-width:1080px;height:auto" alt="NO ALLIES. · Slash, TankJr, Klesk"></figure><a href="/tournaments/">Актуальные этапы</a></section>
 <dl class="stats" aria-label="Параметры матча"><div><dt>Участники</dt><dd aria-label="До 32"><span class="ffa-stat-number">32</span></dd></div><div><dt>Фраглимит</dt><dd aria-label="55 фрагов"><span class="ffa-stat-number">55</span></dd></div><div><dt>Таймлимит</dt><dd aria-label="15 минут"><span class="ffa-stat-number">15</span></dd></div></dl>
 <div class="grid"><section class="panel" id="format" aria-labelledby="rules"><h2 id="rules">Как играем</h2><ul><li>Режим Free For All: каждый играет за себя.</li><li>При 32 участниках играют четыре группы по восемь. Двое лучших из каждой группы выходят в финал на восемь игроков.</li><li>Если участников меньше, групп будет меньше, а мест в финале на группу — больше. Точную схему объявим после закрытия записи, до начала игр.</li><li>Матч стартует, когда все активные игроки нажмут Ready.</li><li>Матч заканчивается, когда кто-то набирает 55 фрагов или проходит 15 минут.</li><li>Ещё 8 мест зарезервированы для наблюдателей и стримеров. Это не игровые слоты.</li></ul></section>
