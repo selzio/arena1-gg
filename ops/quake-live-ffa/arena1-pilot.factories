@@ -2,11 +2,11 @@
   "id": "arena1ffa",
   "title": "ARENA1 Pilot FFA",
   "author": "ARENA1",
-  "description": "Classic FFA with 55 frags or 10 minutes.",
+  "description": "Classic FFA with 55 frags or 15 minutes.",
   "basegt": "ffa",
   "cvars": {
     "fraglimit": "55",
-    "timelimit": "10",
+    "timelimit": "15",
     "g_doWarmup": "1",
     "g_warmupReadyDelay": "0",
     "sv_warmupReadyPercentage": "1.0",
