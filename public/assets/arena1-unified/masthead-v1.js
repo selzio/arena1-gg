@@ -6,6 +6,7 @@
   if (!mode) return;
   const links = [
     ['/', 'Главная', 'Home', ['/']],
+    ['/tournaments/', 'Турниры', 'Tournaments', ['/tournaments']],
     ['/skill/demos', 'Демовьюер', 'Demo Viewer', ['/skill/demos', '/demo-viewer']],
     ['/skill/respawn-lab', 'Респауны', 'Respawn Lab', ['/skill/respawn-lab', '/respawn-lab']],
     ['/skill/trainer', 'Тайминги', 'Timing Trainer', ['/skill/trainer']]
@@ -13,7 +14,8 @@
   const current = location.pathname.replace(/\/+$/, '') || '/';
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
   const store = (key,value) => { try { localStorage.setItem(key,value); } catch {} };
-  let lang = read('arena1-lang') === 'en' ? 'en' : 'ru';
+  const explicitLang = current === '/tournaments' && new URLSearchParams(location.search).get('lang');
+  let lang = explicitLang === 'en' || explicitLang === 'ru' ? explicitLang : read('arena1-lang') === 'en' ? 'en' : 'ru';
   let theme = read('arena1-theme') === 'light' ? 'light' : 'dark';
   const make = (tag,className,label) => {
     const el = document.createElement(tag);
@@ -67,6 +69,10 @@
     themeButton.setAttribute('aria-label',toggle);
     langButtons.forEach(b => b.setAttribute('aria-pressed',String(b.lang === lang)));
     entries.forEach((a,i) => a.textContent = links[i][lang === 'ru' ? 1 : 2]);
+    if (mode === 'tournaments') {
+      doc.lang = lang;
+      window.dispatchEvent(new CustomEvent('arena1:language', {detail: lang}));
+    }
   };
   themeButton.onclick = () => {
     const btn = reactHeader()?.querySelector('button');
