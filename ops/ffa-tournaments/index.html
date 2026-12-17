@@ -57,9 +57,28 @@ html:lang(en) .hero .tour-cover h1{font-size:clamp(.9rem,4.2vw,3.4rem);font-size
 .arena-footer-brand .arena-footer-logo-light,[data-theme="light"] .arena-footer-brand .arena-footer-logo-dark{display:none}
 [data-theme="light"] .arena-footer-brand .arena-footer-logo-light{display:block}
 @media(max-width:700px){.site-foot.arena-footer{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem 1rem}}
+/* Two aged strips overlap the cover edge and the wall below. */
+.tour-cover{overflow:visible}
+.tour-tape{
+  position:absolute;z-index:1;pointer-events:none;display:block;
+  width:clamp(3.2rem,8.3vw,7.2rem);height:clamp(.94rem,2.25vw,1.93rem);
+  opacity:.79;clip-path:polygon(1% 4%,11% 7%,22% 3%,46% 5%,71% 0,97% 4%,100% 19%,97% 24%,99% 41%,96% 47%,100% 57%,97% 68%,100% 85%,97% 100%,78% 97%,48% 100%,26% 96%,2% 98%,4% 86%,0 72%,3% 59%,1% 48%,4% 31%,0 23%);
+  background:
+    linear-gradient(8deg,transparent 24%,#e8d6ac4d 27%,transparent 35% 66%,#f1e4c459 71%,transparent 77%),
+    linear-gradient(114deg,transparent 15%,#ffecbe84 19%,transparent 23% 57%,#33261b76 60%,transparent 64% 84%,#fff0bf64 88%,transparent 95%),
+    repeating-linear-gradient(174deg,#30271d40 0 1px,#ffeece24 1px 2px,transparent 2px 6px),
+    linear-gradient(0deg,#e8ca9670,#826f535e 17%,#ccb38a94 73%,#edcca386);
+  box-shadow:inset 0 1px 1px #fff1c269,inset 0 -1px 0 #f3d9a559;
+}
+.tour-tape--upper{top:.05rem;left:-.65rem;transform:rotate(-25deg)}
+.tour-tape--lower{bottom:-.05rem;right:-.65rem;transform:rotate(-19deg);opacity:.7}
+@media(max-width:620px){
+  .tour-tape--upper{left:-.2rem;top:.05rem}
+  .tour-tape--lower{right:-.2rem;bottom:.05rem}
+}
 </style>
 <body data-arena-shell="tournaments"><main><section class="hero" aria-labelledby="heading">
-<div class="tour-cover"><img class="tour-shot" src="/assets/ffa-editorial/arena1-rift.webp" alt="" fetchpriority="high" decoding="async"><div class="tour-title"><p class="eyebrow">ARENA1 / QUAKE LIVE / FFA</p><h1 id="heading">Турниры</h1></div></div>
+<div class="tour-cover"><span class="tour-tape tour-tape--upper" aria-hidden="true"></span><span class="tour-tape tour-tape--lower" aria-hidden="true"></span><img class="tour-shot" src="/assets/ffa-editorial/arena1-rift.webp" alt="" fetchpriority="high" decoding="async"><div class="tour-title"><p class="eyebrow">ARENA1 / QUAKE LIVE / FFA</p><h1 id="heading">Турниры</h1></div></div>
 <p id="lede" class="muted tour-lede"></p></section><p id="status" class="status" role="status"></p><div id="view"></div><noscript>Включите JavaScript, чтобы увидеть расписание и результаты. Enable JavaScript to see the schedule and results.</noscript></main><footer class="site-foot arena-footer">
 <div class="arena-footer-group"><a class="arena-footer-brand" data-path="/" href="/?lang=ru" aria-label="ARENA1"><img src="/assets/arena1-unified/brand-dark-v1.svg" width="936" height="200" alt="" class="arena-footer-logo-dark"><img src="/assets/arena1-unified/brand-light-v1.svg" width="936" height="200" alt="" class="arena-footer-logo-light"></a><p data-footer="tagline">Независимый чемпионат сообщества Quake Live.</p></div>
 <nav class="arena-footer-group" aria-label="Турнир" data-footer-nav="tournament"><h2 data-footer="tournament">Турнир</h2><a data-footer="rules" data-path="/" data-anchor="format" href="/?lang=ru#format">Правила</a><a data-footer="draw" data-path="/" data-anchor="draw" href="/?lang=ru#draw">Как проходит жеребьёвка</a><a data-footer="join" data-path="/" data-anchor="participate" href="/?lang=ru#participate">Как участвовать</a></nav>
