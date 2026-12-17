@@ -8,7 +8,6 @@ const copy = {
   ru: {
     title: "ARENA1 FFA · Чемпионат по Quake Live",
     eyebrow: "Чемпионат по Quake Live · Free For All",
-    lead: "Многоэтапный чемпионат по Quake Live в режиме Free For All",
     gameLink: "Quake Live в Steam",
     discord: "В Discord",
     stats: "Параметры матча",
@@ -31,7 +30,6 @@ const copy = {
   en: {
     title: "ARENA1 FFA · Quake Live Championship",
     eyebrow: "Quake Live · Free For All Championship",
-    lead: "A multi-stage Quake Live Free For All championship",
     gameLink: "Quake Live on Steam",
     discord: "Join Discord",
     stats: "Match settings",
@@ -66,7 +64,7 @@ export default function FfaHome() {
       <main className="ffa-wrap">
         <section className="ffa-hero" aria-labelledby="ffa-title">
           <figure className="ffa-cover">
-            <img className="ffa-cover-shot" src="/assets/ffa-editorial/arena1-no-allies-rocket.webp" alt="NO ALLIES. · Slash, TankJr, Klesk" width="1850" height="617" fetchPriority="high" />
+            <img className="ffa-cover-shot" src="/assets/ffa-editorial/arena1-no-allies-ready.webp" alt="NO ALLIES. · Slash, TankJr, Klesk" width="1850" height="617" fetchPriority="high" />
             <a className="ffa-game-badge" href="https://store.steampowered.com/app/282440/Quake_Live/" aria-label={t.gameLink}>
               <img src="/assets/branding/quake-live-logo.png" alt="Quake Live" width="512" height="128" />
             </a>
@@ -78,9 +76,6 @@ export default function FfaHome() {
             </div>
           </figure>
         </section>
-        <div className="ffa-hero-details">
-          <p className="ffa-lead">{t.lead}</p>
-        </div>
         <dl className="ffa-stats" aria-label={t.stats}>
           {t.metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd aria-label={value}><span className="ffa-stat-number">{value.match(/\d+/)?.[0]}</span></dd></div>)}
         </dl>
