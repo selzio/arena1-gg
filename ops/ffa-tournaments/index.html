@@ -6,7 +6,7 @@ main,.site-foot{width:min(1080px,calc(100% - 32px));margin:auto}.hero{border-bot
 /* Compact editorial cover and typography shared with the FFA landing. */
 .hero{padding:clamp(.85rem,2.6vw,2.4rem) 0 1.45rem}
 .tour-cover{position:relative;isolation:isolate;overflow:hidden;display:grid;align-items:center;min-height:clamp(180px,24vw,260px);border:0;border-radius:0;background:#151515;color:#fff}
-.tour-shot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 43%;z-index:-2}
+.tour-shot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 22%;z-index:-2}
 .tour-cover::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0c0c0c12 8%,#0c0c0c28 34%,#0c0c0cbb 62%,#0c0c0ce8 100%),linear-gradient(0deg,#0b0b0b80,transparent 36%)}
 .tour-title{width:min(60%,36rem);justify-self:end;padding:1.2rem clamp(1.3rem,4vw,3.8rem) 1.2rem 0;min-width:0}
 .tour-cover .eyebrow{color:#fff;text-shadow:0 1px 4px #101010;font:700 clamp(.68rem,1.5vw,.83rem)/1.4 ui-monospace,monospace;letter-spacing:.11em}
@@ -19,7 +19,7 @@ main,.site-foot{width:min(1080px,calc(100% - 32px));margin:auto}.hero{border-bot
 @media(max-width:620px){
   .tour-cover{min-height:clamp(145px,45vw,220px);align-items:center}
   .tour-cover::before{background:linear-gradient(90deg,#10101000 12%,#10101086 45%,#101010de 100%)}
-  .tour-shot{object-position:36% 43%}
+  .tour-shot{object-position:36% 22%}
   .tour-title{width:63%;justify-self:end;padding:.6rem .65rem .6rem 0}
   .hero .tour-cover h1{font-size:clamp(1.85rem,8.5vw,3.8rem)}
 }
