@@ -10,7 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 from tournament import RULES, RuleError, Tournament, require, steam_id, utc_text
-from public_stage import SITE_URL, public_slug, write_public_feed
+from public_stage import MAP_SCREENSHOTS, SITE_URL, public_slug, stage_map, write_public_feed
 
 log = logging.getLogger("arena1")
 BASE = Path(__file__).resolve().parent
@@ -123,6 +123,31 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     def access_key(i,match):
         return str(event_db(i).filename),match
 
+    def en(i):
+        lang=getattr(i,"locale",None)
+        return str(getattr(lang,"value",lang or "ru")).lower()!="ru"
+
+    def local(i, ru, english):
+        return english if en(i) else ru
+
+    player_errors={
+        "Команда доступна на сервере ARENA1.":"This action is available on the ARENA1 server.",
+        "Регистрация закрыта.":"Registration is closed.",
+        "Check-in сейчас закрыт.":"Check-in is closed.",
+        "Для check-in нужна заявка.":"Register before checking in.",
+        "На этот SteamID уже есть заявка.":"This Steam ID is already registered.",
+        "Очередь заполнена. Обратись к организатору.":"The waiting list is full. Contact the organizer.",
+        "Список заявок доступен зарегистрированным игрокам.":"The player list is available to registered players.",
+        "Эта форма для другого игрока.":"This form belongs to another player.",
+        "Эта кнопка для другого игрока.":"This button belongs to another player.",
+        "Пришли ссылку на профиль с steamcommunity.com или SteamID64.":"Enter a steamcommunity.com profile link or SteamID64.",
+        "Steam не подтвердил короткую ссылку. Пришли ссылку /profiles/… с числовым ID или SteamID64.":"Steam did not resolve the link. Enter the numeric profile link or SteamID64.",
+    }
+
+    def localized_error(i,error):
+        text=str(error)
+        return player_errors.get(text,text) if en(i) else text
+
     async def reply(i, message, *, private=True):
         if len(message)>1900:
             message=message[:1885]+"\n…"
@@ -142,9 +167,10 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     def nick(s, uid):
         return discord.utils.escape_markdown(s["players"][uid]["name"])
 
-    def match_label(s,k):
+    def match_label(s,k,english=False):
         when=s["schedule"].get(k)
-        return (f"Финал" if k=="FINAL" else f"Группа {k}")+(f" · <t:{when}:F>" if when else " · время не назначено")
+        label=("Final" if k=="FINAL" else f"Group {k}") if english else ("Финал" if k=="FINAL" else f"Группа {k}")
+        return label+(f" · <t:{when}:F>" if when else (" · time to be announced" if english else " · время не назначено"))
 
     def groups_text(s):
         return "\n\n".join(
@@ -164,8 +190,11 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     async def save_registration(i,sid,manual_name="",steam_name=None):
         uid=member(i)
         name=event_db(i).register(uid,manual_name,sid,steam_nickname=steam_name)
-        source="Ник взят из Steam." if steam_name else "Ник сохранён в профиле."
-        await reply(i,f"Заявка сохранена: {discord.utils.escape_markdown(name)}. {source} Когда откроется check-in, подтверди участие. Заявка не гарантирует место.")
+        shown=discord.utils.escape_markdown(name)
+        source=local(i,"Ник взят из Steam.","Nickname imported from Steam.") if steam_name else local(i,"Ник сохранён в профиле.","Nickname saved in your profile.")
+        await reply(i,local(i,
+            f"Заявка сохранена: {shown}. {source} Когда откроется check-in, подтверди участие. Заявка не гарантирует место.",
+            f"Registration saved: {shown}. {source} Check in when it opens. Registration does not guarantee a spot."))
 
     @player.command(name="register",description="Подать заявку по ссылке Steam или SteamID64")
     async def register(i:discord.Interaction,steam:str):
@@ -177,8 +206,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         saved,_=event_db(i).player_profile(uid)
         if not profile_name and not saved:
             await i.followup.send(
-                "Steam не отдал имя, и сохранённого ника ещё нет. Укажи игровой ник, чтобы завершить заявку.",
-                view=MissingNicknameView(uid,sid),ephemeral=True,
+                local(i,"Steam не отдал имя, и сохранённого ника ещё нет. Укажи игровой ник, чтобы завершить заявку.",
+                      "Steam did not return a nickname. Enter an in-game nickname to finish registering."),
+                view=MissingNicknameView(uid,sid,en(i)),ephemeral=True,
             )
             return
         await save_registration(i,sid,steam_name=profile_name)
@@ -194,7 +224,8 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
 
     @player.command(name="checkin",description="Подтвердить участие перед жеребьёвкой")
     async def checkin(i:discord.Interaction):
-        event_db(i).checkin(member(i));await reply(i,"Check-in принят. Проверь свою группу или резерв через /ffa status после жеребьёвки.")
+        event_db(i).checkin(member(i));await reply(i,local(i,"Check-in принят. Проверь свою группу или резерв через /ffa status после жеребьёвки.",
+                                                              "Check-in confirmed. After the draw, use /ffa status to see your group or reserve position."))
 
     @player.command(name="status",description="Моя заявка, группа, матч или резерв")
     async def status(i:discord.Interaction):
@@ -214,17 +245,18 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     async def send_entrants(i,s,admin_view=False):
         players=sorted(s.get("players",{}).values(),key=lambda player:player["priority"])
         checked=sum(bool(p["checked"]) for p in players)
-        title=f"**Заявки на ARENA1 FFA: {len(players)}** · подтвердили явку: {checked}"
+        title=local(i,f"**Заявки на ARENA1 FFA: {len(players)}** · подтвердили явку: {checked}",
+                    f"**ARENA1 FFA sign-ups: {len(players)}** · checked in: {checked}")
         if not players:
-            await reply(i,title+"\nЗаявок пока нет.");return
-        chunk=title+"\nЗаявка ещё не означает допуск к матчу."
+            await reply(i,title+local(i,"\nЗаявок пока нет.","\nNo sign-ups yet."));return
+        chunk=title+local(i,"\nЗаявка ещё не означает допуск к матчу.","\nRegistration does not guarantee a match slot.")
         for number,entry in enumerate(players,1):
             name=discord.utils.escape_markdown(entry["name"])
             mark=(" · check-in подтверждён" if entry["checked"] else " · без check-in") if admin_view else ""
             line=f"\n{number}. {name}{mark}"
             if len(chunk)+len(line)>1850:
                 await reply(i,chunk)
-                chunk="**Заявки ARENA1 FFA · продолжение**"
+                chunk=local(i,"**Заявки ARENA1 FFA · продолжение**","**ARENA1 FFA sign-ups · continued**")
             chunk+=line
         await reply(i,chunk)
 
@@ -247,12 +279,17 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         await reply(i,f"{mode}\nАдрес: \u0060{addr}\u0060\nПароль: \u0060{secret}\u0060\nНе пересылай и не показывай в эфире.")
 
     @admin.command(name="open",description="Заполнить форму и опубликовать анонс этапа в этом канале")
-    async def open_event(i:discord.Interaction):
+    @app_commands.describe(map_name="Карта этапа (по умолчанию — карта официального FFA)")
+    @app_commands.choices(map_name=[app_commands.Choice(name="Almost Lost",value="almostlost"),
+                                    app_commands.Choice(name="Без карты / No map",value="none")])
+    async def open_event(i:discord.Interaction,map_name:str|None=None):
         organizer(i)
         s=event_db(i).read()
         require(not s or (s.get("phase")=="registration" and not s.get("announcement_message")),
                 "У этого этапа уже есть анонс или регистрация завершена.")
-        await i.response.send_modal(AnnouncementForm(event_channel(i)))
+        channel_id=event_channel(i)
+        chosen=map_name or ("almostlost" if channel_id in public_channels else None)
+        await i.response.send_modal(AnnouncementForm(channel_id,map_name=chosen if chosen in MAP_SCREENSHOTS else None))
 
     @admin.command(name="announce-refresh",description="Обновить опубликованный анонс этапа, не создавая новый")
     async def refresh_event_announcement(i:discord.Interaction):
@@ -452,38 +489,48 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         except app_commands.AppCommandError as e:
             await error(i,e)
         except RuleError as e:
-            await reply(i,str(e))
+            await reply(i,localized_error(i,e))
         except Exception as e:
             log.error("Discord panel action failed (%s)",type(e).__name__)
             await reply(i,"Не удалось выполнить действие. Попробуй команду или обратись к организатору.")
 
-    class AnnouncementForm(discord.ui.Modal,title="Анонс этапа ARENA1"):
-        name_field=discord.ui.TextInput(label="Название этапа",max_length=80)
-        starts_field=discord.ui.TextInput(label="Дата и время в UTC: YYYY-MM-DD HH:MM",max_length=16)
-        description_field=discord.ui.TextInput(label="Описание",style=discord.TextStyle.paragraph,max_length=800)
+    class AnnouncementForm(discord.ui.Modal,title="Анонс этапа ARENA1 · EN / RU"):
+        title_en=discord.ui.TextInput(label="EN · Stage title",max_length=80)
+        description_en=discord.ui.TextInput(label="EN · Description",style=discord.TextStyle.paragraph,max_length=500)
+        name_field=discord.ui.TextInput(label="RU · Название этапа",max_length=80)
+        description_field=discord.ui.TextInput(label="RU · Описание",style=discord.TextStyle.paragraph,max_length=500)
+        starts_field=discord.ui.TextInput(label="UTC · YYYY-MM-DD HH:MM",max_length=16)
 
-        def __init__(self,channel_id,existing=None):
+        def __init__(self,channel_id,existing=None,map_name=None):
             super().__init__()
-            self.channel_id,self.existing=channel_id,existing
+            self.channel_id,self.existing,self.map_name=channel_id,existing,map_name
             if existing:
-                self.title="Редактировать анонс ARENA1"
+                self.title="Правка анонса ARENA1 · EN / RU"
                 self.name_field.default=existing["title"]
                 self.starts_field.default=datetime.fromtimestamp(existing["event_starts"],timezone.utc).strftime("%Y-%m-%d %H:%M")
+                self.description_field.max_length=max(500,min(800,len(existing["description"])))
                 self.description_field.default=existing["description"]
+                self.title_en.default=existing.get("title_en") or None
+                self.description_en.default=existing.get("description_en") or None
 
         async def on_submit(self,i):
-            args=(self.name_field.value,self.starts_field.value,self.description_field.value)
+            args=(self.name_field.value,self.starts_field.value,self.description_field.value,
+                  self.title_en.value,self.description_en.value)
             if self.existing:
                 await button_action(i,in_stage,self.channel_id,edit_event_announcement,self.existing["announcement_message"],*args)
             else:
-                await button_action(i,in_stage,self.channel_id,publish_announcement,*args)
+                await button_action(i,in_stage,self.channel_id,publish_announcement,*args,self.map_name)
 
     class RegistrationForm(discord.ui.Modal,title="Регистрация ARENA1 FFA"):
         steam=discord.ui.TextInput(label="Ссылка Steam или SteamID64",max_length=150,
                                    placeholder="Ник подставится из Steam")
 
-        def __init__(self,uid):
+        def __init__(self,uid,english=False):
             super().__init__()
+            if english:
+                self.title="ARENA1 FFA Registration"
+                self.steam.label="Steam profile link or SteamID64"
+                self.steam.placeholder="Your nickname is imported from Steam"
             _,sid=db.player_profile(uid)
             self.steam.default=sid or None
 
@@ -493,8 +540,11 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     class MissingNicknameForm(discord.ui.Modal,title="Игровой ник для заявки"):
         nickname=discord.ui.TextInput(label="Игровой ник",max_length=32,required=True)
 
-        def __init__(self,uid,sid):
+        def __init__(self,uid,sid,english=False):
             super().__init__()
+            if english:
+                self.title="Add your in-game nickname"
+                self.nickname.label="In-game nickname"
             self.uid,self.sid=uid,sid
 
         async def on_submit(self,i):
@@ -504,16 +554,18 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             await button_action(i,finish)
 
     class MissingNicknameView(discord.ui.View):
-        def __init__(self,uid,sid):
+        def __init__(self,uid,sid,english=False):
             super().__init__(timeout=300)
             self.uid,self.sid=uid,sid
+            if english:
+                self.children[0].label="Enter nickname"
 
         @discord.ui.button(label="Указать ник",style=discord.ButtonStyle.primary)
         async def set_missing_name(self,i,button):
             async def show(j):
                 require(member(j)==self.uid,"Эта кнопка для другого игрока.")
                 require(event_db(j).read().get("phase")=="registration","Регистрация закрыта.")
-                await j.response.send_modal(MissingNicknameForm(self.uid,self.sid))
+                await j.response.send_modal(MissingNicknameForm(self.uid,self.sid,en(j)))
             await button_action(i,show)
 
     class CheckinForm(discord.ui.Modal,title="Открыть check-in"):
@@ -545,14 +597,19 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         await i.response.send_modal(form())
 
     class PlayerPanel(discord.ui.View):
-        def __init__(self):
+        def __init__(self,bilingual=False):
             super().__init__(timeout=None)
+            if bilingual:
+                labels={"register":"Register / Записаться","checkin":"Check in / Подтвердить",
+                        "schedule":"Schedule / Расписание","participants":"Players / Участники"}
+                for item in self.children:
+                    item.label=labels[item.custom_id.rsplit(":",1)[-1]]
 
         @discord.ui.button(label="Записаться",style=discord.ButtonStyle.primary,custom_id="arena1:ffa:v1:register")
         async def registration(self,i,button):
             async def registration_form(j):
                 uid=member(j)
-                await j.response.send_modal(RegistrationForm(uid))
+                await j.response.send_modal(RegistrationForm(uid,en(j)))
             await button_action(i,registration_form)
 
         @discord.ui.button(label="Подтвердить участие",style=discord.ButtonStyle.success,custom_id="arena1:ffa:v1:checkin")
@@ -572,25 +629,44 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         description=s["description"]
         phase=s["phase"]
         status={
-            "registration":"Регистрация открыта. Нажми «Записаться».",
-            "checkin":f"Регистрация закрыта. Check-in до <t:{s['checkin_until']}:F>.",
-            "groups":"Жеребьёвка завершена. Смотри группы и расписание.",
-            "final":"Смотри состав и время финала в расписании.",
-            "done":"Турнир завершён.",
-            "cancelled":"Этап отменён. Запись и check-in закрыты.",
+            "registration":("Registration is open.","Регистрация открыта."),
+            "checkin":("Check-in is open.","Регистрация закрыта. Идёт подтверждение участия."),
+            "groups":("Groups and schedule are published.","Жеребьёвка завершена."),
+            "final":("See the final roster and start time in Schedule.","Смотри состав и время финала в расписании."),
+            "done":("The event is complete.","Этап завершён."),
+            "cancelled":("This stage was cancelled.","Этап отменён."),
         }[phase]
-        text=f"**{name}**\n<t:{s['event_starts']}:F>\n\n{description}\n\n{status}"
+        if s.get("title_en") and s.get("description_en"):
+            english=discord.utils.escape_markdown(s["title_en"])
+            text=f"**EN · {english}**\n{s['description_en']}\n\n**RU · {name}**\n{description}\n\n{status[0]} / {status[1]}"
+        else:
+            text=f"**{name}**\n{description}\n\n{status[1]}"
+        text+=f"\n**Starts / Начало:** <t:{s['event_starts']}:F>"
+        if phase=="checkin" and s.get("checkin_until"):
+            text+=f"\n**Check-in closes / Подтверждение до:** <t:{s['checkin_until']}:F>"
+        if stage_map(s):
+            text+="\n**Map / Карта:** Almost Lost"
         if public_file and s["announcement_channel"] in public_channels:
-            text+=f"\n\n[Участники, группы и расписание на ARENA1]({SITE_URL}?stage={public_slug(s)})"
+            text+=f"\n\n[Players & schedule / Участники и расписание]({SITE_URL}?stage={public_slug(s)})"
             if phase=="registration":
-                text+="\nИгровые ники записавшихся видны на сайте."
+                text+="\nIn-game nicknames are public. / Игровые ники видны на сайте."
         return text
+
+    def announcement_embed(s, channel):
+        screenshot=MAP_SCREENSHOTS.get(stage_map(s))
+        if not screenshot:
+            return None
+        guild=getattr(channel,"guild",None)
+        me=getattr(guild,"me",None)
+        if me is not None and callable(getattr(channel,"permissions_for",None)) and not channel.permissions_for(me).embed_links:
+            return None
+        return discord.Embed().set_image(url=screenshot)
 
     def announcement_view(s):
         phase=s["phase"]
         if phase in ("done","cancelled"):
             return None
-        view=PlayerPanel()
+        view=PlayerPanel(bilingual=True)
         visible={"schedule","participants"}
         if phase=="registration":
             visible.add("register")
@@ -601,7 +677,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
                 view.remove_item(item)
         return view
 
-    async def publish_announcement(i,title,starts_utc,description):
+    async def publish_announcement(i,title,starts_utc,description,title_en,description_en,map_name):
         organizer(i)
         channel=i.channel
         destination=event_channel(i)
@@ -616,9 +692,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
                 "Не удалось открыть выбранный текстовый канал для анонса.")
         async with announcement_lock:
             stage=event_db(i)
-            s=stage.prepare_announcement(title,starts,description,channel.id)
+            s=stage.prepare_announcement(title,starts,description,channel.id,title_en=title_en,description_en=description_en,map_name=map_name)
             try:
-                post=await channel.send(announcement_content(s),view=announcement_view(s),
+                post=await channel.send(announcement_content(s),view=announcement_view(s),embed=announcement_embed(s,channel),
                                         allowed_mentions=discord.AllowedMentions.none())
             except (discord.Forbidden,discord.NotFound):
                 await reply(i,"Анонс не отправлен: у бота нет доступа к каналу. Проверь права, затем повтори /ffa-admin open здесь.");return
@@ -627,12 +703,12 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             stage.save_announcement(channel.id,post.id)
         await reply(i,f"Анонс опубликован: {post.jump_url}. Регистрация открыта.")
 
-    async def edit_event_announcement(i,message,title,starts_utc,description):
+    async def edit_event_announcement(i,message,title,starts_utc,description,title_en,description_en):
         organizer(i)
         stage=event_db(i)
         starts=utc_text(starts_utc.strip())
         await i.response.defer(ephemeral=True)
-        stage.edit_announcement(message,title,starts,description)
+        stage.edit_announcement(message,title,starts,description,title_en=title_en,description_en=description_en)
         warning=await refresh_announcement(stage)
         await reply(i,warning or "Анонс обновлён в том же сообщении. Заявки сохранены.")
 
@@ -646,7 +722,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
                 if channel is None:
                     channel=await client.fetch_channel(s["announcement_channel"])
                 post=channel.get_partial_message(s["announcement_message"])
-                await post.edit(content=announcement_content(s),view=announcement_view(s),
+                await post.edit(content=announcement_content(s),view=announcement_view(s),embed=announcement_embed(s,channel),
                                 allowed_mentions=discord.AllowedMentions.none())
             except discord.NotFound as e:
                 if allow_missing and e.code==10008:
@@ -660,18 +736,18 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         uid=member(i)
         s=event_db(i).read()
         if not s.get("groups"):
-            await reply(i,"Расписание появится после жеребьёвки.")
+            await reply(i,local(i,"Расписание появится после жеребьёвки.","The schedule will be available after the draw."))
             return
-        lines=["**ARENA1 FFA · Группы и расписание**"]
-        own=[match_label(s,k) for k,players in s["groups"].items() if uid in players]
+        lines=[local(i,"**ARENA1 FFA · Группы и расписание**","**ARENA1 FFA · Groups and schedule**")]
+        own=[match_label(s,k,en(i)) for k,players in s["groups"].items() if uid in players]
         if own:
-            lines.append("**Твои матчи:** "+" · ".join(own))
+            lines.append(local(i,"**Твои матчи:** ","**Your matches:** ")+" · ".join(own))
         for match in sorted(s["groups"],key=lambda k:(k=="FINAL",k)):
             roster=s["groups"][match]
             names=", ".join(nick(s,u) for u in roster)
-            lines.append(f"**{match_label(s,match)}** ({len(roster)}): {names}")
+            lines.append(f"**{match_label(s,match,en(i))}** ({len(roster)}): {names}")
         if "FINAL" not in s["groups"]:
-            lines.append("Финал: состав после завершения групповых матчей.")
+            lines.append(local(i,"Финал: состав после завершения групповых матчей.","The final roster is set after all group matches."))
         # Keep one private response per group if names do not fit in one response.
         chunk=""
         for line in lines:
@@ -864,7 +940,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     async def error(i, err):
         cause=getattr(err,"original",err)
         if isinstance(cause,RuleError):
-            await reply(i,str(cause))
+            await reply(i,localized_error(i,cause))
         else:
             log.error("Discord command failed (%s)",type(cause).__name__)
             await reply(i,"Не удалось выполнить команду. Проверь журнал процесса, не отправляй токены или пароли.")
