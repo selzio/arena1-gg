@@ -222,6 +222,96 @@ def make_bot(guild_id, organizer_role, db):
             else:chunks.append(block)
         for ch in chunks:await reply(i,ch,private=False)
 
+    async def button_action(i, callback, *args):
+        try:
+            return await callback(i,*args)
+        except app_commands.AppCommandError as e:
+            await error(i,e)
+        except RuleError as e:
+            await reply(i,str(e))
+        except Exception as e:
+            log.error("Discord panel action failed (%s)",type(e).__name__)
+            await reply(i,"Не удалось выполнить действие. Попробуй команду или обратись к организатору.")
+
+    class RegistrationForm(discord.ui.Modal,title="Регистрация ARENA1 FFA"):
+        nickname=discord.ui.TextInput(label="Игровой ник",max_length=40)
+        steam=discord.ui.TextInput(label="SteamID64 или ссылка с числовым ID",max_length=150)
+
+        async def on_submit(self,i):
+            await button_action(i,register.callback,self.nickname.value,self.steam.value)
+
+    class CheckinForm(discord.ui.Modal,title="Открыть check-in"):
+        deadline=discord.ui.TextInput(label="Дедлайн UTC: YYYY-MM-DD HH:MM",max_length=30)
+
+        async def on_submit(self,i):
+            await button_action(i,start_checkin.callback,self.deadline.value)
+
+    class DrawForm(discord.ui.Modal,title="Провести жеребьёвку"):
+        seed=discord.ui.TextInput(label="Код жеребьёвки",max_length=64)
+        quotas=discord.ui.TextInput(label="Квоты финала (например 4,4)",required=False,max_length=20)
+
+        async def on_submit(self,i):
+            await button_action(i,draw.callback,self.seed.value,self.quotas.value)
+
+    async def show_form(i,form,admin_only):
+        if admin_only:
+            organizer(i)
+        else:
+            member(i)
+        await i.response.send_modal(form())
+
+    class PlayerPanel(discord.ui.View):
+        def __init__(self):
+            super().__init__(timeout=None)
+
+        @discord.ui.button(label="Записаться",style=discord.ButtonStyle.primary,custom_id="arena1:ffa:v1:register")
+        async def registration(self,i,button):
+            await button_action(i,show_form,RegistrationForm,False)
+
+        @discord.ui.button(label="Подтвердить участие",style=discord.ButtonStyle.success,custom_id="arena1:ffa:v1:checkin")
+        async def attendance(self,i,button):
+            await button_action(i,checkin.callback)
+
+        @discord.ui.button(label="Моя заявка",style=discord.ButtonStyle.secondary,custom_id="arena1:ffa:v1:status")
+        async def application(self,i,button):
+            await button_action(i,status.callback)
+
+    class OrganizerPanel(discord.ui.View):
+        def __init__(self):
+            super().__init__(timeout=900)
+
+        @discord.ui.button(label="Заявки",style=discord.ButtonStyle.secondary)
+        async def applications(self,i,button):
+            await button_action(i,entrants.callback)
+
+        @discord.ui.button(label="Открыть check-in",style=discord.ButtonStyle.primary)
+        async def attendance(self,i,button):
+            await button_action(i,show_form,CheckinForm,True)
+
+        @discord.ui.button(label="Провести жеребьёвку",style=discord.ButtonStyle.primary)
+        async def seeding(self,i,button):
+            await button_action(i,show_form,DrawForm,True)
+
+    @player.command(name="panel",description="Кнопки игрока. public — публикация организатором в этом канале")
+    async def player_panel(i:discord.Interaction,public:bool=False):
+        member(i)
+        if public:
+            organizer(i)
+        await i.response.send_message(
+            "**ARENA1 FFA · Панель игрока**\n"
+            "Заявка не гарантирует место. Подтверждение участия откроется отдельно.",
+            view=PlayerPanel(),ephemeral=not public,
+        )
+
+    @admin.command(name="panel",description="Открыть приватную панель организатора")
+    async def admin_panel(i:discord.Interaction):
+        organizer(i)
+        await i.response.send_message(
+            "**ARENA1 FFA · Панель организатора**\n"
+            "Открытие check-in закрывает запись. Жеребьёвка доступна после дедлайна.",
+            view=OrganizerPanel(),ephemeral=True,
+        )
+
     @tree.error
     async def error(i, err):
         cause=getattr(err,"original",err)
@@ -235,6 +325,7 @@ def make_bot(guild_id, organizer_role, db):
     tree.add_command(admin,guild=guild)
 
     async def setup_hook():
+        client.add_view(PlayerPanel())
         await tree.sync(guild=guild)
     client.setup_hook=setup_hook
     return client,tree,guild
