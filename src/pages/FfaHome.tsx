@@ -82,7 +82,7 @@ export default function FfaHome() {
           <p className="ffa-lead">{t.lead}</p>
         </div>
         <dl className="ffa-stats" aria-label={t.stats}>
-          {t.metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value.split(/(\d+)/).map((part, idx) => idx % 2 ? <span className="ffa-stat-number" key={idx}>{part}</span> : part)}</dd></div>)}
+          {t.metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd aria-label={value}><span className="ffa-stat-number">{value.match(/\d+/)?.[0]}</span></dd></div>)}
         </dl>
         <div className="ffa-grid">
           <section className="ffa-panel" id="format" aria-labelledby="ffa-rules">
