@@ -73,7 +73,7 @@ export default function FfaHome() {
             <div className="ffa-cover-text">
               <p className="ffa-eyebrow">{t.eyebrow}</p>
               <h1 id="ffa-title">
-                <img src="/assets/ffa-brand/arena1-ffa-two-line.svg" alt="ARENA1 FFA" width="736" height="278" />
+                <img src="/assets/ffa-brand/a1-ffa-hero-mark.svg" alt="A1 FFA" width="426" height="106" />
               </h1>
             </div>
           </figure>
