@@ -73,9 +73,15 @@ def make_bot(guild_id, organizer_role, db):
         await reply(i,f"**ARENA1 FFA** · {stage}\n{RULES}\nДо 32 игроков. При полном наборе 4×8, топ-2 из каждой группы. Правила: https://arena1.gg/")
 
     @player.command(name="register",description="Подать заявку игрока / Register with nickname and SteamID64")
-    async def register(i:discord.Interaction,nickname:str,steam:str):
-        db.register(member(i),nickname,steam)
-        await reply(i,"Заявка сохранена. Она не гарантирует место. Когда организатор откроет check-in, подтверди участие через /ffa checkin.")
+    async def register(i:discord.Interaction,steam:str,nickname:str=""):
+        uid=member(i)
+        name=db.register(uid,nickname,steam,fallback_name=i.user.display_name)
+        await reply(i,f"Заявка сохранена: {discord.utils.escape_markdown(name)}. Когда организатор откроет check-in, подтверди участие через /ffa checkin. Заявка не гарантирует место.")
+
+    @player.command(name="nickname",description="Изменить игровой ник в профиле и результатах")
+    async def set_nickname(i:discord.Interaction,nickname:str):
+        name=db.update_nickname(member(i),nickname)
+        await reply(i,f"Новый игровой ник: {discord.utils.escape_markdown(name)}. В прошлых результатах сменится имя, не места или счёт.")
 
     @player.command(name="withdraw",description="Отозвать заявку до жеребьёвки")
     async def withdraw(i:discord.Interaction):
@@ -262,11 +268,18 @@ def make_bot(guild_id, organizer_role, db):
             await button_action(i,publish_announcement,self.name_field.value,self.starts_field.value,self.description_field.value)
 
     class RegistrationForm(discord.ui.Modal,title="Регистрация ARENA1 FFA"):
-        nickname=discord.ui.TextInput(label="Игровой ник",max_length=40)
         steam=discord.ui.TextInput(label="SteamID64 или ссылка с числовым ID",max_length=150)
+        nickname=discord.ui.TextInput(label="Игровой ник (необязательно)",required=False,max_length=32,
+                                      placeholder="Оставь пустым, чтобы использовать сохранённый ник")
 
         async def on_submit(self,i):
-            await button_action(i,register.callback,self.nickname.value,self.steam.value)
+            await button_action(i,register.callback,self.steam.value,self.nickname.value or "")
+
+    class NicknameForm(discord.ui.Modal,title="Изменить игровой ник"):
+        nickname=discord.ui.TextInput(label="Новый игровой ник",max_length=32)
+
+        async def on_submit(self,i):
+            await button_action(i,set_nickname.callback,self.nickname.value)
 
     class CheckinForm(discord.ui.Modal,title="Открыть check-in"):
         deadline=discord.ui.TextInput(label="Дедлайн UTC: YYYY-MM-DD HH:MM",max_length=30)
@@ -308,6 +321,10 @@ def make_bot(guild_id, organizer_role, db):
         async def schedule(self,i,button):
             await button_action(i,show_schedule)
 
+        @discord.ui.button(label="Изменить ник",style=discord.ButtonStyle.secondary,custom_id="arena1:ffa:v1:nickname")
+        async def rename(self,i,button):
+            await button_action(i,show_form,NicknameForm,False)
+
     def announcement_content(s):
         name=discord.utils.escape_markdown(s["title"])
         description=s["description"]
@@ -325,7 +342,7 @@ def make_bot(guild_id, organizer_role, db):
     def announcement_view(s):
         view=PlayerPanel()
         phase=s["phase"]
-        visible={"status","schedule"}
+        visible={"status","schedule","nickname"}
         if phase=="registration":
             visible.add("register")
         elif phase=="checkin":
@@ -456,7 +473,10 @@ def main():
     os.umask(0o077)
     path=Path(os.getenv("ARENA1_DB","data/arena1.sqlite3"))
     path.parent.mkdir(parents=True,exist_ok=True)
-    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID","0")),Tournament(path))
+    profiles=os.getenv("ARENA1_PROFILE_DB")
+    if profiles:
+        Path(profiles).parent.mkdir(parents=True,exist_ok=True)
+    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID","0")),Tournament(path,profiles))
     bot.run(token)
 
 if __name__=="__main__":

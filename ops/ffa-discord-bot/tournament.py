@@ -29,26 +29,49 @@ def utc_text(value):
     except ValueError:
         raise RuleError("Укажи UTC: YYYY-MM-DD HH:MM.") from None
 
+def player_nickname(value):
+    name = " ".join(value.split())
+    require(1 <= len(name) <= 32, "Ник должен содержать от 1 до 32 знаков.")
+    return name
+
+
 class Tournament:
-    def __init__(self, filename):
+    def __init__(self, filename, profiles=None):
         self.filename = filename
+        self.profiles = str(profiles or Path(filename).with_name("profiles.sqlite3"))
+        require(Path(self.profiles).resolve()!=Path(filename).resolve(),"База профилей и база турнира должны быть отдельными файлами.")
+        with closing(sqlite3.connect(self.profiles, timeout=5)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS player_profiles (discord_id TEXT PRIMARY KEY, nickname TEXT NOT NULL)")
         with closing(sqlite3.connect(filename)) as db, db:
             db.execute("CREATE TABLE IF NOT EXISTS tournament (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
 
+    def attach_profiles(self,db):
+        db.execute("ATTACH DATABASE ? AS profiles",(self.profiles,))
+
     @contextmanager
-    def transaction(self):
+    def transaction(self, with_profiles=False):
         with closing(sqlite3.connect(self.filename, timeout=5)) as db, db:
+            if with_profiles:
+                self.attach_profiles(db)
             db.execute("BEGIN IMMEDIATE")
             row = db.execute("SELECT data FROM tournament WHERE id=1").fetchone()
             state = json.loads(row[0]) if row else {}
-            yield state
+            yield (state,db) if with_profiles else state
             if state:
                 db.execute("INSERT INTO tournament VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", (json.dumps(state, ensure_ascii=False),))
 
     def read(self):
         with closing(sqlite3.connect(self.filename)) as db:
             row = db.execute("SELECT data FROM tournament WHERE id=1").fetchone()
-        return json.loads(row[0]) if row else {}
+        state=json.loads(row[0]) if row else {}
+        players=state.get("players",{})
+        if players:
+            params=",".join("?" for _ in players)
+            # Profiles supply display names only; old results still store the exact original IDs and places.
+            with closing(sqlite3.connect(self.profiles,timeout=5)) as db:
+                for uid,name in db.execute(f"SELECT discord_id,nickname FROM player_profiles WHERE discord_id IN ({params})",tuple(players)):
+                    players[uid]["name"]=name
+        return state
 
     def create(self, title, cap=32):
         require(2 <= cap <= 32 and 1 <= len(title.strip()) <= 80, "Допустимо 2–32 игрока и название до 80 знаков.")
@@ -78,17 +101,30 @@ class Tournament:
                     "Канал анонса не совпадает или пост уже сохранён.")
             s["announcement_message"]=message
 
-    def register(self, uid, nick, steam):
+    def register(self, uid, nick, steam, fallback_name=""):
         steam = steam_id(steam)
-        nick = " ".join(nick.split())
-        require(1 <= len(nick) <= 32, "Ник должен содержать от 1 до 32 знаков.")
-        with self.transaction() as s:
+        with self.transaction(with_profiles=True) as (s,db):
             require(s.get("phase") == "registration", "Регистрация закрыта.")
             old = s["players"].get(uid)
             require(old or len(s["players"]) < 256, "Очередь заполнена. Обратись к организатору.")
             require(not any(p["steam"] == steam and k != uid for k,p in s["players"].items()), "На этот SteamID уже есть заявка.")
-            s["players"][uid] = dict(name=nick, steam=steam, checked=False,
+            saved=db.execute("SELECT nickname FROM profiles.player_profiles WHERE discord_id=?",(uid,)).fetchone()
+            name=player_nickname(nick.strip() or (saved[0] if saved else "") or (old["name"] if old else "") or fallback_name[:32])
+            db.execute("INSERT INTO profiles.player_profiles VALUES(?,?) ON CONFLICT(discord_id) DO UPDATE SET nickname=excluded.nickname",(uid,name))
+            s["players"][uid] = dict(name=name, steam=steam, checked=False,
                                      priority=old["priority"] if old else max((p["priority"] for p in s["players"].values()),default=0)+1)
+            return name
+
+    def update_nickname(self,uid,nick):
+        name=player_nickname(nick)
+        with self.transaction(with_profiles=True) as (s,db):
+            old=s.get("players",{}).get(uid)
+            saved=db.execute("SELECT 1 FROM profiles.player_profiles WHERE discord_id=?",(uid,)).fetchone()
+            require(old or saved,"Профиль появится после первой заявки.")
+            db.execute("INSERT INTO profiles.player_profiles VALUES(?,?) ON CONFLICT(discord_id) DO UPDATE SET nickname=excluded.nickname",(uid,name))
+            if old:
+                old["name"]=name
+        return name
 
     def withdraw(self, uid):
         with self.transaction() as s:

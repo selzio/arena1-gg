@@ -97,7 +97,7 @@ class Rules(unittest.TestCase):
         player,admin=tree.get_commands(guild=guild)
         self.assertEqual(player.name,"ffa")
         self.assertEqual(admin.name,"ffa-admin")
-        self.assertEqual(len(player.commands),7)
+        self.assertEqual(len(player.commands),8)
         self.assertGreaterEqual(len(admin.commands),10)
 
     def test_panels_permissions_and_schedule(self):
@@ -130,7 +130,7 @@ class Rules(unittest.TestCase):
                 kwargs=i.response.send_message.await_args.kwargs
                 self.assertTrue(kwargs["ephemeral"])
                 buttons={button.label:button for button in kwargs["view"].children}
-                self.assertEqual(set(buttons),{"Записаться","Подтвердить участие","Моя заявка","Группы и расписание"})
+                self.assertEqual(set(buttons),{"Записаться","Подтвердить участие","Моя заявка","Группы и расписание","Изменить ник"})
                 self.assertTrue(kwargs["view"].is_persistent())
                 await buttons["Моя заявка"].callback(i)
                 self.assertIn(f"Группа {match} · <t:{starts}:F>",i.response.send_message.await_args.args[0])
@@ -188,7 +188,7 @@ class Rules(unittest.TestCase):
                 form.description_field._value="Synthetic announcement"
                 await form.on_submit(actor)
                 channel.send.assert_awaited_once()
-                self.assertEqual(fields(channel.send.await_args.kwargs["view"]),{"register","status","schedule"})
+                self.assertEqual(fields(channel.send.await_args.kwargs["view"]),{"register","status","schedule","nickname"})
                 saved=self.db.read()
                 self.assertEqual(saved["announcement_message"],777)
                 self.assertIn("1",saved["players"])
@@ -200,9 +200,33 @@ class Rules(unittest.TestCase):
                 await admin.get_command("checkin").callback(actor,utc(now+3600))
                 channel.send.assert_awaited_once()
                 channel.get_partial_message.assert_called_once_with(777)
-                self.assertEqual(fields(post.edit.await_args.kwargs["view"]),{"checkin","status","schedule"})
+                self.assertEqual(fields(post.edit.await_args.kwargs["view"]),{"checkin","status","schedule","nickname"})
                 self.assertIn("Регистрация закрыта",post.edit.await_args.kwargs["content"])
                 self.assertEqual(Tournament(self.path).read()["phase"],"checkin")
         asyncio.run(verify())
+
+    def test_profile_nickname_survives_and_updates_archived_results(self):
+        self.registrations(2)
+        deadline=self.checked(2)
+        with patch("tournament.time.time",return_value=deadline):
+            self.db.draw("nickname-test",[])
+        order=self.db.read()["groups"]["FINAL"]
+        self.db.score("FINAL",order,"proof for archived final")
+        before=self.db.read()
+        next_event=Tournament(self.path.with_name("next-event.db"))
+        next_event.create("Next")
+        self.assertEqual(next_event.register("1","",str(OFFSET+1),fallback_name="Discord name"),"Player 1")
+        self.assertEqual(next_event.update_nickname("1","Renamed"),"Renamed")
+        old=Tournament(self.path).read()
+        self.assertEqual(old["players"]["1"]["name"],"Renamed")
+        self.assertEqual(old["results"],before["results"])
+        self.assertEqual(old["winner"],before["winner"])
+        self.assertEqual(next_event.read()["players"]["1"]["name"],"Renamed")
+        side=Tournament(self.path.with_name("another-event.db"))
+        side.create("Another")
+        self.assertEqual(side.register("1","",str(OFFSET+1),fallback_name="Changed Discord name"),"Renamed")
+        self.assertEqual(side.register("3","",str(OFFSET+3),fallback_name="Discord name"),"Discord name")
+        with self.assertRaises(RuleError):
+            side.update_nickname("99","Unregistered")
 
 if __name__=="__main__":unittest.main()
