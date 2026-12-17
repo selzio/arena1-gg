@@ -7,7 +7,7 @@ main,.site-foot{width:min(1080px,calc(100% - 32px));margin:auto}.hero{border-bot
 /* Compact editorial cover and typography shared with the FFA landing. */
 .hero{padding:clamp(.85rem,2.6vw,2.4rem) 0 1.45rem}
 .tour-cover{position:relative;isolation:isolate;overflow:hidden;display:grid;align-items:center;--tour-cover-h:clamp(180px,24vw,260px);min-height:var(--tour-cover-h);border:0;border-radius:0;background:#171717;color:#fff}
-.tour-shot{position:absolute;top:0;left:0;width:min(100%,calc(var(--tour-cover-h) * 3.1025));height:100%;object-fit:contain;object-position:left center;mask-image:linear-gradient(90deg,#000 0%,#000 64%,transparent 100%);z-index:-2}
+.tour-shot{position:absolute;top:0;left:0;width:74%;height:100%;object-fit:cover;object-position:center 22%;mask-image:linear-gradient(90deg,#000 0%,#000 59%,transparent 100%);z-index:-2}
 .tour-cover::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,transparent 39%,#15151529 55%,#15151555 100%)}
 .tour-title{width:min(60%,36rem);justify-self:end;padding:1.2rem clamp(1.3rem,4vw,3.8rem) 1.2rem 0;min-width:0}
 .tour-cover .eyebrow{color:#fff;text-shadow:0 1px 4px #101010;font:700 clamp(.68rem,1.5vw,.83rem)/1.4 ui-monospace,monospace;letter-spacing:.11em}
@@ -20,7 +20,7 @@ main,.site-foot{width:min(1080px,calc(100% - 32px));margin:auto}.hero{border-bot
 @media(max-width:620px){
   .tour-cover{--tour-cover-h:clamp(145px,43vw,200px);align-items:center}
   .tour-cover::before{background:linear-gradient(90deg,transparent 36%,#1515154f 48%,#151515aa 100%)}
-  .tour-shot{object-position:left center}
+  .tour-shot{width:76%;object-position:center 22%;mask-image:linear-gradient(90deg,#000 0%,#000 54%,transparent 100%)}
   .tour-title{width:56%;justify-self:end;padding:.6rem .6rem .6rem 0}
   .hero .tour-cover h1{font-size:clamp(1.85rem,8.5vw,3.8rem)}
 }
@@ -59,7 +59,7 @@ html:lang(en) .hero .tour-cover h1{font-size:clamp(.9rem,4.2vw,3.4rem);font-size
 @media(max-width:700px){.site-foot.arena-footer{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem 1rem}}
 </style>
 <body data-arena-shell="tournaments"><main><section class="hero" aria-labelledby="heading">
-<div class="tour-cover"><img class="tour-shot" src="/assets/ffa-editorial/arena1-podium-cast.webp" alt="" fetchpriority="high" decoding="async"><div class="tour-title"><p class="eyebrow">ARENA1 / QUAKE LIVE / FFA</p><h1 id="heading">Турниры</h1></div></div>
+<div class="tour-cover"><img class="tour-shot" src="/assets/ffa-editorial/arena1-rift.webp" alt="" fetchpriority="high" decoding="async"><div class="tour-title"><p class="eyebrow">ARENA1 / QUAKE LIVE / FFA</p><h1 id="heading">Турниры</h1></div></div>
 <p id="lede" class="muted tour-lede"></p></section><p id="status" class="status" role="status"></p><div id="view"></div><noscript>Включите JavaScript, чтобы увидеть расписание и результаты. Enable JavaScript to see the schedule and results.</noscript></main><footer class="site-foot arena-footer">
 <div class="arena-footer-group"><a class="arena-footer-brand" data-path="/" href="/?lang=ru" aria-label="ARENA1"><img src="/assets/arena1-unified/brand-dark-v1.svg" width="936" height="200" alt="" class="arena-footer-logo-dark"><img src="/assets/arena1-unified/brand-light-v1.svg" width="936" height="200" alt="" class="arena-footer-logo-light"></a><p data-footer="tagline">Независимый чемпионат сообщества Quake Live.</p></div>
 <nav class="arena-footer-group" aria-label="Турнир" data-footer-nav="tournament"><h2 data-footer="tournament">Турнир</h2><a data-footer="rules" data-path="/" data-anchor="format" href="/?lang=ru#format">Правила</a><a data-footer="draw" data-path="/" data-anchor="draw" href="/?lang=ru#draw">Как проходит жеребьёвка</a><a data-footer="join" data-path="/" data-anchor="participate" href="/?lang=ru#participate">Как участвовать</a></nav>
