@@ -1,5 +1,6 @@
 """Deploy homepage cover and intro from this GitHub revision."""
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -32,10 +33,11 @@ assert html.count(old)==1 and b"next-stage-v3.js" in html and b"ffa-cover-framel
 js = (root/"assets/ffa-home"/old.decode()).read_bytes()
 old_ru = "Независимый чемпионат по Quake Live в режиме Free For All: до 32 игроков, групповой этап и финал.".encode()
 new_ru = "Многоэтапный чемпионат по Quake Live в режиме Free For All".encode()
-assert js.count(old_ru) == html.count(old_ru) == 1
+ru_literals = [m for m in re.findall(rb'lead:("[^"]*")',js) if json.loads(m).encode()==old_ru]
+assert len(ru_literals)==1 and js.count(ru_literals[0])==html.count(old_ru)==1
 old_en = b"An independent Quake Live Free For All championship for up to 32 players, with a group stage and a final."
 assert js.count(old_en) == 1
-js = js.replace(old_ru,new_ru,1).replace(old_en,b"A multi-stage Quake Live Free For All championship",1)
+js = js.replace(ru_literals[0],json.dumps(new_ru.decode(),ensure_ascii=True).encode(),1).replace(old_en,b"A multi-stage Quake Live Free For All championship",1)
 new = ("main-ffa-copy-"+hashlib.sha256(js).hexdigest()[:12]+".js").encode()
 html = html.replace(old_ru,new_ru,1).replace(style(html,b"ffa-hero-lead"),style(source,b"ffa-hero-lead"),1)
 put(root/"assets/ffa-home"/new.decode(),js,True)
