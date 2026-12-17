@@ -56,6 +56,28 @@ class Tournament:
             require(not s, "Турнир уже создан. Для следующего события нужен новый файл базы.")
             s.update(title=title.strip(), cap=cap, phase="registration", players={}, groups={}, observers={}, schedule={}, results={}, checkin_until=None)
 
+    def prepare_announcement(self, title, starts, description, channel):
+        title, description = title.strip(), description.strip()
+        require(1 <= len(title) <= 80 and 1 <= len(description) <= 800,
+                "Укажи название до 80 знаков и описание до 800 знаков.")
+        require(starts > time.time(), "Дата турнира должна быть в будущем.")
+        with self.transaction() as s:
+            require(not s or s.get("phase")=="registration", "Анонс регистрации можно настроить только до check-in.")
+            require(not s.get("announcement_message"), "Анонс уже опубликован. Второй пост не создан.")
+            require(not s.get("announcement_channel") or s["announcement_channel"]==channel,
+                    "Заверши публикацию в том же канале, где её начал.")
+            if not s:
+                s.update(cap=32, phase="registration", players={}, groups={}, observers={},
+                         schedule={}, results={}, checkin_until=None)
+            s.update(title=title,event_starts=starts,description=description,announcement_channel=channel)
+            return dict(s)
+
+    def save_announcement(self, channel, message):
+        with self.transaction() as s:
+            require(s.get("announcement_channel")==channel and not s.get("announcement_message"),
+                    "Канал анонса не совпадает или пост уже сохранён.")
+            s["announcement_message"]=message
+
     def register(self, uid, nick, steam):
         steam = steam_id(steam)
         nick = " ".join(nick.split())
@@ -78,6 +100,8 @@ class Tournament:
         require(deadline > time.time(), "Окончание check-in должно быть в будущем.")
         with self.transaction() as s:
             require(s.get("phase") == "registration", "Check-in можно открыть только после регистрации.")
+            require(not s.get("event_starts") or deadline <= s["event_starts"],
+                    "Закрой check-in не позже начала турнира.")
             s.update(phase="checkin",checkin_until=deadline)
 
     def checkin(self, uid):

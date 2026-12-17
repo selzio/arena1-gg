@@ -157,4 +157,52 @@ class Rules(unittest.TestCase):
 
         asyncio.run(verify())
 
+    def test_existing_registration_announcement_and_checkin_edit_same_post(self):
+        import asyncio
+        from datetime import datetime, timezone
+        from types import SimpleNamespace as NS
+        from unittest.mock import AsyncMock, Mock
+        from bot import make_bot
+        self.registrations(1)
+        client,tree,guild=make_bot(121,0,self.db)
+        _,admin=tree.get_commands(guild=guild)
+        post=NS(id=777,jump_url="https://discord.com/channels/121/456/777",edit=AsyncMock())
+        channel=NS(id=456,send=AsyncMock(return_value=post),get_partial_message=Mock(return_value=post))
+        permissions=NS(manage_guild=False,administrator=False)
+        actor=NS(guild_id=121,guild=NS(owner_id=99),channel=channel,
+                 user=NS(id=99,guild_permissions=permissions,roles=[]),permissions=permissions,
+                 response=NS(is_done=Mock(return_value=False),defer=AsyncMock(),
+                             send_modal=AsyncMock(),send_message=AsyncMock()))
+        def fields(view):
+            return {v.custom_id.rsplit(":",1)[-1] for v in view.children}
+        def utc(seconds):
+            return datetime.fromtimestamp(seconds,timezone.utc).strftime("%Y-%m-%d %H:%M")
+        now=int(time.time())
+        async def verify():
+            with patch("bot.discord.Member",NS), patch.object(client,"get_channel",return_value=channel):
+                await admin.get_command("open").callback(actor)
+                channel.send.assert_not_called()
+                form=actor.response.send_modal.await_args.args[0]
+                form.name_field._value="ARENA1 Test"
+                form.starts_field._value=utc(now+7200)
+                form.description_field._value="Synthetic announcement"
+                await form.on_submit(actor)
+                channel.send.assert_awaited_once()
+                self.assertEqual(fields(channel.send.await_args.kwargs["view"]),{"register","status","schedule"})
+                saved=self.db.read()
+                self.assertEqual(saved["announcement_message"],777)
+                self.assertIn("1",saved["players"])
+                self.assertIn(f"<t:{saved['event_starts']}:F>",channel.send.await_args.args[0])
+                with self.assertRaises(RuleError):
+                    await admin.get_command("open").callback(actor)
+                with self.assertRaises(RuleError):
+                    await admin.get_command("checkin").callback(actor,utc(now+10000))
+                await admin.get_command("checkin").callback(actor,utc(now+3600))
+                channel.send.assert_awaited_once()
+                channel.get_partial_message.assert_called_once_with(777)
+                self.assertEqual(fields(post.edit.await_args.kwargs["view"]),{"checkin","status","schedule"})
+                self.assertIn("Регистрация закрыта",post.edit.await_args.kwargs["content"])
+                self.assertEqual(Tournament(self.path).read()["phase"],"checkin")
+        asyncio.run(verify())
+
 if __name__=="__main__":unittest.main()

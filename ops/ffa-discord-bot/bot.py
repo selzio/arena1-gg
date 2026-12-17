@@ -32,6 +32,7 @@ def make_bot(guild_id, organizer_role, db):
     player=app_commands.Group(name="ffa",description="ARENA1 FFA tournament / Чемпионат")
     admin=app_commands.Group(name="ffa-admin",description="Управление чемпионатом ARENA1")
     access={}
+    announcement_lock=asyncio.Lock()
 
     async def reply(i, message, *, private=True):
         if len(message)>1900:
@@ -109,14 +110,30 @@ def make_bot(guild_id, organizer_role, db):
         mode="Игровое место: войди как игрок, после проверки нажми Ready." if uid in s["groups"][match] else "Место наблюдателя: оставайся в Spectate."
         await reply(i,f"{mode}\nАдрес: \u0060{addr}\u0060\nПароль: \u0060{secret}\u0060\nНе пересылай и не показывай в эфире.")
 
-    @admin.command(name="open",description="Открыть регистрацию на новый чемпионат")
-    async def open_event(i:discord.Interaction,title:str,capacity:int=32):
-        organizer(i);db.create(title,capacity);await reply(i,"Регистрация открыта: /ffa register. Автоматический анонс не отправлен.")
+    @admin.command(name="open",description="Заполнить форму и опубликовать анонс этапа в этом канале")
+    async def open_event(i:discord.Interaction):
+        organizer(i)
+        s=db.read()
+        require(not s or (s.get("phase")=="registration" and not s.get("announcement_message")),
+                "У этого этапа уже есть анонс или регистрация завершена.")
+        await i.response.send_modal(AnnouncementForm())
+
+    @admin.command(name="announce-refresh",description="Обновить опубликованный анонс этапа, не создавая новый")
+    async def refresh_event_announcement(i:discord.Interaction):
+        organizer(i)
+        require(db.read().get("announcement_message"),"У этапа ещё нет опубликованного анонса.")
+        await i.response.defer(ephemeral=True)
+        await reply(i,await refresh_announcement() or "Анонс обновлён.")
 
     @admin.command(name="checkin",description="Закрыть запись и открыть check-in до указанного UTC")
     async def start_checkin(i:discord.Interaction,until_utc:str):
         organizer(i);d=utc_text(until_utc);db.open_checkin(d)
-        await reply(i,f"Check-in открыт до <t:{d}:F>. Игроки подтверждают участие командой /ffa checkin.")
+        await i.response.defer(ephemeral=True)
+        warning=await refresh_announcement()
+        s=db.read()
+        line=("В анонсе появилась кнопка «Подтвердить участие»." if s.get("announcement_message") and not warning
+              else "Игроки могут подтвердить участие через /ffa checkin.")
+        await reply(i,f"Check-in открыт до <t:{d}:F>. {line}"+("\n"+warning if warning else ""))
 
     @admin.command(name="entrants",description="Посмотреть число заявок и кто прошёл check-in")
     async def entrants(i:discord.Interaction):
@@ -142,6 +159,9 @@ def make_bot(guild_id, organizer_role, db):
             log.warning("QLStats lookup failed; using unrated draw")
             ratings={};note="QLStats недоступен: игроки распределены без рейтингов."
         await asyncio.to_thread(db.draw,seed,quotas,ratings)
+        warning=await refresh_announcement()
+        if warning:
+            await reply(i,warning)
         await reply(i,note+"\n"+groups_text(db.read()))
 
     @admin.command(name="schedule",description="Назначить время матча: YYYY-MM-DD HH:MM UTC")
@@ -233,6 +253,14 @@ def make_bot(guild_id, organizer_role, db):
             log.error("Discord panel action failed (%s)",type(e).__name__)
             await reply(i,"Не удалось выполнить действие. Попробуй команду или обратись к организатору.")
 
+    class AnnouncementForm(discord.ui.Modal,title="Опубликовать в этом канале"):
+        name_field=discord.ui.TextInput(label="Название этапа",max_length=80)
+        starts_field=discord.ui.TextInput(label="Дата и время в UTC: YYYY-MM-DD HH:MM",max_length=16)
+        description_field=discord.ui.TextInput(label="Описание",style=discord.TextStyle.paragraph,max_length=800)
+
+        async def on_submit(self,i):
+            await button_action(i,publish_announcement,self.name_field.value,self.starts_field.value,self.description_field.value)
+
     class RegistrationForm(discord.ui.Modal,title="Регистрация ARENA1 FFA"):
         nickname=discord.ui.TextInput(label="Игровой ник",max_length=40)
         steam=discord.ui.TextInput(label="SteamID64 или ссылка с числовым ID",max_length=150)
@@ -279,6 +307,68 @@ def make_bot(guild_id, organizer_role, db):
         @discord.ui.button(label="Группы и расписание",style=discord.ButtonStyle.secondary,custom_id="arena1:ffa:v1:schedule")
         async def schedule(self,i,button):
             await button_action(i,show_schedule)
+
+    def announcement_content(s):
+        name=discord.utils.escape_markdown(s["title"])
+        description=s["description"]
+        phase=s["phase"]
+        status={
+            "registration":"Регистрация открыта. Нажми «Записаться».",
+            "checkin":f"Регистрация закрыта. Check-in до <t:{s['checkin_until']}:F>.",
+            "groups":"Жеребьёвка завершена. Смотри группы и расписание.",
+            "final":"Смотри состав и время финала в расписании.",
+            "done":"Турнир завершён.",
+        }[phase]
+        text=f"**{name}**\n<t:{s['event_starts']}:F>\n\n{description}\n\n{status}"
+        return text
+
+    def announcement_view(s):
+        view=PlayerPanel()
+        phase=s["phase"]
+        visible={"status","schedule"}
+        if phase=="registration":
+            visible.add("register")
+        elif phase=="checkin":
+            visible.add("checkin")
+        for item in list(view.children):
+            if item.custom_id.rsplit(":",1)[-1] not in visible:
+                view.remove_item(item)
+        return view
+
+    async def publish_announcement(i,title,starts_utc,description):
+        organizer(i)
+        channel=i.channel
+        require(channel is not None and callable(getattr(channel,"send",None)),
+                "Открой форму в текстовом канале для анонса.")
+        starts=utc_text(starts_utc.strip())
+        await i.response.defer(ephemeral=True)
+        async with announcement_lock:
+            s=db.prepare_announcement(title,starts,description,channel.id)
+            try:
+                post=await channel.send(announcement_content(s),view=announcement_view(s),
+                                        allowed_mentions=discord.AllowedMentions.none())
+            except (discord.Forbidden,discord.NotFound):
+                await reply(i,"Анонс не отправлен: у бота нет доступа к каналу. Проверь права, затем повтори /ffa-admin open здесь.");return
+            except discord.HTTPException:
+                await reply(i,"Discord не подтвердил отправку. Проверь канал перед повтором /ffa-admin open.");return
+            db.save_announcement(channel.id,post.id)
+        await reply(i,f"Анонс опубликован: {post.jump_url}. Регистрация открыта.")
+
+    async def refresh_announcement():
+        async with announcement_lock:
+            s=db.read()
+            if not s.get("announcement_message"):
+                return None
+            try:
+                channel=client.get_channel(s["announcement_channel"])
+                if channel is None:
+                    channel=await client.fetch_channel(s["announcement_channel"])
+                post=channel.get_partial_message(s["announcement_message"])
+                await post.edit(content=announcement_content(s),view=announcement_view(s),
+                                allowed_mentions=discord.AllowedMentions.none())
+            except (discord.HTTPException,AttributeError):
+                return "Анонс не обновился. Проверь канал и попробуй /ffa-admin announce-refresh."
+            return None
 
     async def show_schedule(i):
         member(i)
