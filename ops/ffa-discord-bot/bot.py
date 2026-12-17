@@ -184,6 +184,31 @@ def make_bot(guild_id, organizer_role, db):
             if uid in roster:lines.append(match_label(s,match))
         await reply(i,"\n".join(lines))
 
+    async def send_entrants(i,s,admin_view=False):
+        players=sorted(s.get("players",{}).values(),key=lambda player:player["priority"])
+        checked=sum(bool(p["checked"]) for p in players)
+        title=f"**Заявки на ARENA1 FFA: {len(players)}** · подтвердили явку: {checked}"
+        if not players:
+            await reply(i,title+"\nЗаявок пока нет.");return
+        chunk=title+"\nЗаявка ещё не означает допуск к матчу."
+        for number,entry in enumerate(players,1):
+            name=discord.utils.escape_markdown(entry["name"])
+            mark=(" · check-in подтверждён" if entry["checked"] else " · без check-in") if admin_view else ""
+            line=f"\n{number}. {name}{mark}"
+            if len(chunk)+len(line)>1850:
+                await reply(i,chunk)
+                chunk="**Заявки ARENA1 FFA · продолжение**"
+            chunk+=line
+        await reply(i,chunk)
+
+    @player.command(name="participants",description="Посмотреть игровые ники подавших заявку")
+    async def participants(i:discord.Interaction):
+        uid=member(i)
+        s=db.read()
+        require(uid in s.get("players",{}) or has_organizer_access(i,organizer_role),
+                "Список заявок доступен зарегистрированным игрокам.")
+        await send_entrants(i,s)
+
     @player.command(name="connect",description="Получить доступ к своему матчу личным ответом")
     async def connect(i:discord.Interaction,match:str):
         uid=member(i);match=match.strip().upper();s=db.read()
@@ -221,9 +246,8 @@ def make_bot(guild_id, organizer_role, db):
 
     @admin.command(name="entrants",description="Посмотреть число заявок и кто прошёл check-in")
     async def entrants(i:discord.Interaction):
-        organizer(i);s=db.read();p=list(s.get("players",{}).values())
-        confirmed=[discord.utils.escape_markdown(v["name"]) for v in p if v["checked"]]
-        await reply(i,f"Заявок: {len(p)} · check-in: {len(confirmed)}\n"+", ".join(confirmed))
+        organizer(i)
+        await send_entrants(i,db.read(),admin_view=True)
 
     @admin.command(name="draw",description="Жеребьёвка после check-in; для 2–3 групп задай квоты через запятую")
     async def draw(i:discord.Interaction,seed:str,final_slots:str=""):
@@ -436,6 +460,10 @@ def make_bot(guild_id, organizer_role, db):
         async def rename(self,i,button):
             await button_action(i,show_form,NicknameForm,False)
 
+        @discord.ui.button(label="Участники",style=discord.ButtonStyle.secondary,custom_id="arena1:ffa:v1:participants",row=1)
+        async def roster(self,i,button):
+            await button_action(i,participants.callback)
+
     def announcement_content(s):
         name=discord.utils.escape_markdown(s["title"])
         description=s["description"]
@@ -453,7 +481,7 @@ def make_bot(guild_id, organizer_role, db):
     def announcement_view(s):
         view=PlayerPanel()
         phase=s["phase"]
-        visible={"status","schedule","nickname"}
+        visible={"status","schedule","nickname","participants"}
         if phase=="registration":
             visible.add("register")
         elif phase=="checkin":
