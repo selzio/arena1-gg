@@ -134,16 +134,27 @@ def make_bot(guild_id, organizer_role, db):
             stage+=f" до <t:{s['checkin_until']}:F>" if time.time()<s["checkin_until"] else " завершён, ждём жеребьёвку"
         await reply(i,f"**ARENA1 FFA** · {stage}\n{RULES}\nДо 32 игроков. При полном наборе 4×8, топ-2 из каждой группы. Правила: https://arena1.gg/")
 
-    @player.command(name="register",description="Подать заявку игрока / Register with nickname and SteamID64")
-    async def register(i:discord.Interaction,steam:str,nickname:str=""):
+    async def save_registration(i,sid,manual_name="",steam_name=None):
+        uid=member(i)
+        name=db.register(uid,manual_name,sid,steam_nickname=steam_name)
+        source="Ник взят из Steam." if steam_name else "Ник сохранён в профиле."
+        await reply(i,f"Заявка сохранена: {discord.utils.escape_markdown(name)}. {source} Когда откроется check-in, подтверди участие. Заявка не гарантирует место.")
+
+    @player.command(name="register",description="Подать заявку по ссылке Steam или SteamID64")
+    async def register(i:discord.Interaction,steam:str):
         uid=member(i)
         require(db.read().get("phase")=="registration","Регистрация закрыта.")
         await i.response.defer(ephemeral=True)
         sid,profile_name=await lookup_steam_profile(steam)
         require(sid,"Steam не подтвердил короткую ссылку. Пришли ссылку /profiles/… с числовым ID или SteamID64.")
-        name=db.register(uid,nickname,sid,steam_nickname=profile_name)
-        source="Ник взят из Steam." if profile_name else "Steam не отдал ник, использую указанный или сохранённый."
-        await reply(i,f"Заявка сохранена: {discord.utils.escape_markdown(name)}. {source} Когда откроется check-in, подтверди участие. Заявка не гарантирует место.")
+        saved,_=db.player_profile(uid)
+        if not profile_name and not saved:
+            await i.followup.send(
+                "Steam не отдал имя, и сохранённого ника ещё нет. Укажи игровой ник, чтобы завершить заявку.",
+                view=MissingNicknameView(uid,sid),ephemeral=True,
+            )
+            return
+        await save_registration(i,sid,steam_name=profile_name)
 
     @player.command(name="nickname",description="Изменить игровой ник в профиле и результатах")
     async def set_nickname(i:discord.Interaction,nickname:str):
@@ -335,18 +346,42 @@ def make_bot(guild_id, organizer_role, db):
             await button_action(i,publish_announcement,self.name_field.value,self.starts_field.value,self.description_field.value)
 
     class RegistrationForm(discord.ui.Modal,title="Регистрация ARENA1 FFA"):
-        steam=discord.ui.TextInput(label="Ссылка Steam или SteamID64",max_length=150)
-        nickname=discord.ui.TextInput(label="Игровой ник",required=False,max_length=32,
-                                      placeholder="Заполни, если Steam не отдаёт имя")
+        steam=discord.ui.TextInput(label="Ссылка Steam или SteamID64",max_length=150,
+                                   placeholder="Ник подставится из Steam")
 
         def __init__(self,uid):
             super().__init__()
-            name,sid=db.player_profile(uid)
-            self.nickname.default=name or None
+            _,sid=db.player_profile(uid)
             self.steam.default=sid or None
 
         async def on_submit(self,i):
-            await button_action(i,register.callback,self.steam.value,self.nickname.value or "")
+            await button_action(i,register.callback,self.steam.value)
+
+    class MissingNicknameForm(discord.ui.Modal,title="Игровой ник для заявки"):
+        nickname=discord.ui.TextInput(label="Игровой ник",max_length=32,required=True)
+
+        def __init__(self,uid,sid):
+            super().__init__()
+            self.uid,self.sid=uid,sid
+
+        async def on_submit(self,i):
+            async def finish(j):
+                require(member(j)==self.uid,"Эта форма для другого игрока.")
+                await save_registration(j,self.sid,self.nickname.value)
+            await button_action(i,finish)
+
+    class MissingNicknameView(discord.ui.View):
+        def __init__(self,uid,sid):
+            super().__init__(timeout=300)
+            self.uid,self.sid=uid,sid
+
+        @discord.ui.button(label="Указать ник",style=discord.ButtonStyle.primary)
+        async def set_missing_name(self,i,button):
+            async def show(j):
+                require(member(j)==self.uid,"Эта кнопка для другого игрока.")
+                require(db.read().get("phase")=="registration","Регистрация закрыта.")
+                await j.response.send_modal(MissingNicknameForm(self.uid,self.sid))
+            await button_action(i,show)
 
     class NicknameForm(discord.ui.Modal,title="Изменить игровой ник"):
         nickname=discord.ui.TextInput(label="Новый игровой ник",max_length=32)

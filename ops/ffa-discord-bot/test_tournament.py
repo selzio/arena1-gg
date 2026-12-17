@@ -254,4 +254,45 @@ class Rules(unittest.TestCase):
         self.db.sync_steam_nickname("1",sid,"New from Steam")
         self.assertEqual(self.db.read()["players"]["1"]["name"],"New from Steam")
 
+    def test_registration_form_has_only_steam_and_manual_fallback(self):
+        import asyncio
+        from types import SimpleNamespace as NS
+        from unittest.mock import AsyncMock, Mock
+        from bot import make_bot
+        self.db.create("Stage")
+        _,tree,guild=make_bot(121,0,self.db)
+        player,_=tree.get_commands(guild=guild)
+        steam=str(OFFSET+1)
+        second=str(OFFSET+2)
+        def interaction(id):
+            permissions=NS(manage_guild=False,administrator=False)
+            return NS(guild_id=121,guild=NS(owner_id=99),permissions=permissions,
+                      user=NS(id=id,guild_permissions=permissions,roles=[]),
+                      response=NS(is_done=Mock(return_value=True),send_modal=AsyncMock(),
+                                  defer=AsyncMock(),send_message=AsyncMock()),
+                      followup=NS(send=AsyncMock()))
+        async def verify():
+            with patch("bot.discord.Member",NS):
+                i=interaction(1)
+                await player.get_command("panel").callback(i)
+                view=i.response.send_message.await_args.kwargs["view"]
+                await next(x for x in view.children if x.label=="Записаться").callback(i)
+                form=i.response.send_modal.await_args.args[0]
+                self.assertEqual([field.label for field in form.children],["Ссылка Steam или SteamID64"])
+                form.steam._value=steam
+                with patch("bot.lookup_steam_profile",AsyncMock(return_value=(steam,"Steam nickname"))):
+                    await form.on_submit(i)
+                self.assertEqual(self.db.player_profile("1"),("Steam nickname",steam))
+                j=interaction(2)
+                with patch("bot.lookup_steam_profile",AsyncMock(return_value=(second,None))):
+                    await player.get_command("register").callback(j,second)
+                self.assertNotIn("2",self.db.read()["players"])
+                fallback=j.followup.send.await_args.kwargs["view"]
+                await fallback.children[0].callback(j)
+                nick_form=j.response.send_modal.await_args.args[0]
+                nick_form.nickname._value="Fallback nick"
+                await nick_form.on_submit(j)
+                self.assertEqual(self.db.player_profile("2"),("Fallback nick",second))
+        asyncio.run(verify())
+
 if __name__=="__main__":unittest.main()
