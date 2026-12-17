@@ -6,13 +6,12 @@ const communityDiscord = "https://discord.gg/fGrjNUSkx";
 
 const copy = {
   ru: {
-    title: "ARENA1 FFA · Турнир по Quake Live",
-    eyebrow: "Турнир по Quake Live · Free For All",
-    lead: "Мы хотим сделать большой чемпионат по Quake Live FFA. Начинаем с турнира на Almost Lost: до 32 участников, групповой этап и финал. Хочешь сыграть или показать турнир на своём стриме? Присоединяйся, когда откроется запись.",
+    title: "ARENA1 FFA · Чемпионат по Quake Live",
+    eyebrow: "Чемпионат по Quake Live · Free For All",
+    lead: "Готовим чемпионат по Quake Live в режиме Free For All: до 32 игроков, групповой этап и финал на Almost Lost. Хочешь сыграть, стримить или смотреть? Присоединяйся к ARENA1 в Discord уже сейчас.",
     gameLink: "Quake Live в Steam",
-    status: "Дата пока не объявлена. Регистрация ещё не открыта.",
-    action: "Как участвовать",
-    discord: "Общий Discord",
+    status: "Дату и старт регистрации объявим в Discord.",
+    discord: "В Discord",
     shotCredit: "Almost Lost · Кадр карты из Quake Live",
     stats: "Параметры матча",
     metrics: [["Карта", "Almost Lost"], ["Участники", "До 32"], ["Фраглимит", "55 фрагов"], ["Таймлимит", "10 минут"]],
@@ -21,8 +20,8 @@ const copy = {
     draw: "Как проходит жеребьёвка",
     drawItems: ["После закрытия регистрации распределяем игроков по корзинам с близким FFA-рейтингом в QLStats. Рейтинг нужен только для посева, а не для допуска к турниру.","Из каждой полной корзины случайно отправляем по одному игроку в каждую группу. Если у всех 32 участников есть рейтинг, получится восемь корзин по четыре игрока.","Игроков без FFA-рейтинга распределяем по группам по возможности поровну. Сохраняем код жеребьёвки, чтобы с тем же списком и рейтингами можно было повторить результат."],
     join: "Как участвовать",
-    steps: ["Когда откроется запись, укажи, хочешь ли сыграть или стримить, и оставь свой контакт в Steam.", "После подтверждения получишь приглашение в закрытый канал пилота в Discord.", "В канале будут время, адрес сервера и пароль к матчу. Пароль на сайте не публикуется."],
-    footerTagline: "Независимый турнир сообщества Quake Live.",
+    steps: ["Когда откроется запись, укажи, хочешь ли сыграть или стримить, и оставь свой контакт в Steam.", "Подтверждённых участников пригласим в закрытый канал чемпионата в Discord.", "В канале будут время, адрес сервера и пароль к матчу. Пароль на сайте не публикуется."],
+    footerTagline: "Независимый чемпионат сообщества Quake Live.",
     footerTournament: "Турнир",
     footerRules: "Правила",
     footerJoin: "Как участвовать",
@@ -32,13 +31,12 @@ const copy = {
     toolNames: ["Демовьюер", "Respawn Lab", "Тренажёр таймингов"],
   },
   en: {
-    title: "ARENA1 FFA · Quake Live Tournament",
-    eyebrow: "Quake Live · Free For All Tournament",
-    lead: "We want to build a major Quake Live FFA championship. We’re starting with a tournament on Almost Lost for up to 32 players, with a group stage and a final. Want to play or stream the tournament? Join us when sign-ups open.",
+    title: "ARENA1 FFA · Quake Live Championship",
+    eyebrow: "Quake Live · Free For All Championship",
+    lead: "We’re organizing a Quake Live Free For All championship for up to 32 players, with a group stage and a final on Almost Lost. Want to play, stream or watch? Join the ARENA1 Discord now.",
     gameLink: "Quake Live on Steam",
-    status: "The date hasn't been announced. Registration is not open yet.",
-    action: "How to take part",
-    discord: "Community Discord",
+    status: "We’ll announce the date and registration opening on Discord.",
+    discord: "Join Discord",
     shotCredit: "Almost Lost · Quake Live map screenshot",
     stats: "Match settings",
     metrics: [["Map", "Almost Lost"], ["Players", "Up to 32"], ["Frag limit", "55 frags"], ["Time limit", "10 minutes"]],
@@ -47,8 +45,8 @@ const copy = {
     draw: "How the group draw works",
     drawItems: ["Once registration closes, we sort players into pots by their QLStats FFA rating. Ratings are used for seeding only, not to decide who can enter.","From each full pot, we randomly draw one player into each group. With 32 rated players, that means eight pots of four.","Players without an FFA rating are spread as evenly as possible across the groups. We save the draw seed so the same roster and ratings reproduce the result."],
     join: "How to take part",
-    steps: ["When sign-ups open, tell us whether you want to play or stream and leave your Steam contact.", "Once confirmed, you’ll receive an invitation to the private pilot channel on Discord.", "The match time, server address and password will be posted in that channel. The password won't be published on this site."],
-    footerTagline: "An independent Quake Live community tournament.",
+    steps: ["When sign-ups open, tell us whether you want to play or stream and leave your Steam contact.", "Confirmed participants will be invited to the championship’s private Discord channel.", "The match time, server address and password will be posted in that channel. The password won't be published on this site."],
+    footerTagline: "An independent Quake Live community championship.",
     footerTournament: "Tournament",
     footerRules: "Rules",
     footerJoin: "How to take part",
@@ -87,7 +85,6 @@ export default function FfaHome() {
           <div className="ffa-hero-details">
             <p className="ffa-lead">{t.lead}</p>
             <div className="ffa-actions">
-              <a className="ffa-cta" href="#participate">{t.action}</a>
               <a className="ffa-cta ffa-cta-secondary" href={communityDiscord}>{t.discord}</a>
             </div>
             <p className="ffa-status">{t.status}</p>
