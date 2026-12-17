@@ -1,5 +1,5 @@
 """Persistent single-event state machine. All mutations are transactional."""
-import json, math, re, sqlite3, subprocess, time
+import json, math, re, secrets, sqlite3, subprocess, time
 from contextlib import closing, contextmanager
 from pathlib import Path
 
@@ -113,6 +113,11 @@ class Tournament:
                                FROM tournament_archive ORDER BY id DESC LIMIT 40""").fetchall()
         return rows
 
+    def archive_states(self):
+        with closing(sqlite3.connect(self.filename,timeout=5)) as db:
+            rows=db.execute('SELECT data FROM tournament_archive ORDER BY id DESC').fetchall()
+        return [self.with_profile_names(json.loads(row[0])) for row in rows]
+
     def archive_by_number(self,number):
         with closing(sqlite3.connect(self.filename,timeout=5)) as db:
             row=db.execute("SELECT data FROM tournament_archive WHERE id=?",(number,)).fetchone()
@@ -138,6 +143,7 @@ class Tournament:
             if not s:
                 s.update(cap=32, phase="registration", players={}, groups={}, observers={},
                          schedule={}, results={}, checkin_until=None)
+            s.setdefault('public_slug',secrets.token_hex(8))
             s.update(title=title,event_starts=starts,description=description,announcement_channel=channel)
             return dict(s)
 

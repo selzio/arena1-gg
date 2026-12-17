@@ -10,6 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 from tournament import RULES, RuleError, Tournament, require, steam_id, utc_text
+from public_stage import SITE_URL, public_slug, write_public_feed
 
 log = logging.getLogger("arena1")
 BASE = Path(__file__).resolve().parent
@@ -84,7 +85,7 @@ def has_organizer_access(interaction, organizer_role):
     )
 
 
-def make_bot(guild_id, organizer_role, db, channel_databases=None):
+def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=None, public_channels=()):
     from sys import path
     path.insert(0,str(BASE.parent/"ffa-seeding"))
     from server import qlstats
@@ -98,6 +99,11 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
     access={}
     announcement_lock=asyncio.Lock()
     channel_databases=channel_databases or {}
+    public_channels=set(public_channels)
+    public_stages={cid:stage for cid,stage in channel_databases.items() if cid in public_channels}
+    primary_channel=db.read().get("announcement_channel")
+    if primary_channel in public_channels:
+        public_stages.setdefault(primary_channel,db)
 
     stage_selection=ContextVar("arena1_stage_channel",default=None)
 
@@ -574,6 +580,10 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
             "cancelled":"Этап отменён. Запись и check-in закрыты.",
         }[phase]
         text=f"**{name}**\n<t:{s['event_starts']}:F>\n\n{description}\n\n{status}"
+        if public_file and s["announcement_channel"] in public_channels:
+            text+=f"\n\n[Участники, группы и расписание на ARENA1]({SITE_URL}?stage={public_slug(s)})"
+            if phase=="registration":
+                text+="\nИгровые ники записавшихся видны на сайте."
         return text
 
     def announcement_view(s):
@@ -877,10 +887,23 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
     async def wait_before_steam_sync():
         await client.wait_until_ready()
 
+    @tasks.loop(seconds=30)
+    async def sync_public_website():
+        try:
+            await asyncio.to_thread(write_public_feed,public_file,guild_id,public_stages)
+        except Exception as e:
+            log.warning("Website feed synchronization failed (%s)",type(e).__name__)
+
+    @sync_public_website.before_loop
+    async def wait_before_website_sync():
+        await client.wait_until_ready()
+
     async def setup_hook():
         client.add_view(PlayerPanel())
         await tree.sync(guild=guild)
         sync_steam_names.start()
+        if public_file and public_stages:
+            sync_public_website.start()
     client.setup_hook=setup_hook
     return client,tree,guild
 
@@ -902,7 +925,9 @@ def main():
         if raw:
             channel_id=int(raw)
             channels[channel_id]=Tournament(path.with_name(f"stage-{channel_id}.sqlite3"),primary.profiles)
-    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID","0")),primary,channels)
+    public_file=os.getenv("ARENA1_PUBLIC_FEED_PATH")
+    public_channels={int(raw.strip()) for raw in os.getenv("ARENA1_PUBLIC_CHANNELS","").split(",") if raw.strip()}
+    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID","0")),primary,channels,public_file,public_channels)
     bot.run(token)
 
 if __name__=="__main__":

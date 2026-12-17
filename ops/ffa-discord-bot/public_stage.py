@@ -1,0 +1,58 @@
+"""Allowlisted read-only ARENA1 website feed. No Discord/Steam player IDs or match secrets."""
+from hashlib import sha256
+from pathlib import Path
+import json
+import os
+import tempfile
+import time
+
+SITE_URL="https://arena1.gg/tournaments/"
+
+
+def public_slug(state):
+    if state.get("public_slug"):
+        return state["public_slug"]
+    raw=f"ARENA1 FFA:{state['announcement_channel']}:{state['announcement_message']}"
+    return sha256(raw.encode()).hexdigest()[:16]
+
+
+def public_event(state,guild_id,channel_id):
+    if state.get("announcement_channel")!=channel_id or not state.get("announcement_message"):
+        return None
+    player_data=state.get("players",{})
+    phase=state.get("phase","registration")
+    def names(ids):
+        return [player_data[uid]["name"] for uid in ids if uid in player_data]
+    groups=[]
+    if phase!="cancelled":
+        for key,roster in sorted(state.get("groups",{}).items(),key=lambda item:(item[0]=="FINAL",item[0])):
+            groups.append(dict(code=key,starts=state.get("schedule",{}).get(key),players=names(roster),
+                               results=names(state.get("results",{}).get(key,{}).get("order",[]))))
+    ordered=sorted(player_data,key=lambda uid:player_data[uid]["priority"])
+    return dict(id=public_slug(state),title=state["title"],description=state.get("description",""),
+                starts=state.get("event_starts"),phase=phase,
+                players=names(ordered) if phase!="cancelled" else [],
+                checked_count=sum(bool(p["checked"]) for p in player_data.values()) if phase!="cancelled" else 0,
+                groups=groups,announcement_url=f"https://discord.com/channels/{guild_id}/{channel_id}/{state['announcement_message']}")
+
+
+def write_public_feed(target,guild_id,stages):
+    data={}
+    for channel,stage in stages.items():
+        for state in [stage.read(),*stage.archive_states()]:
+            event=public_event(state,guild_id,channel)
+            if event:
+                data[event["id"]]=event
+    events=sorted(data.values(),key=lambda e:e["starts"] or 0,reverse=True)
+    target=Path(target)
+    target.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w",dir=target.parent,prefix=".arena1-feed-",delete=False,encoding="utf-8") as f:
+        tmp=Path(f.name)
+        try:
+            json.dump(dict(updated_at=int(time.time()),events=events),f,ensure_ascii=False)
+            f.write("\n")
+            f.flush()
+            os.chmod(tmp,0o644)
+            os.replace(tmp,target)
+        finally:
+            tmp.unlink(missing_ok=True)

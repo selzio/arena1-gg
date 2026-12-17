@@ -424,4 +424,37 @@ class Rules(unittest.TestCase):
                 channel.send.assert_not_called()
         asyncio.run(verify())
 
+    def test_website_feed_is_allowlisted_and_never_contains_player_ids(self):
+        from public_stage import public_event,write_public_feed
+        starts=int(time.time())+120
+        self.db.prepare_announcement("Public stage",starts,"Public description",222)
+        self.db.save_announcement(222,888)
+        self.db.register("478123456789","Display name",str(OFFSET+1))
+        self.db.register("459123456789","Other player",str(OFFSET+2))
+        deadline=int(time.time())+60
+        self.db.open_checkin(deadline)
+        self.db.checkin("478123456789")
+        self.db.checkin("459123456789")
+        with patch("tournament.time.time",return_value=deadline):
+            self.db.draw("private seed",[])
+        self.db.schedule_match("FINAL",starts)
+        self.db.score("FINAL",self.db.read()["groups"]["FINAL"],"private results proof")
+        state=self.db.read()
+        self.assertIsNone(public_event(state,121,456))
+        self.db.archive_current(state)
+        self.db.update_nickname("478123456789","Updated display name")
+        dst=self.path.parent/"data.json"
+        write_public_feed(dst,121,{222:self.db})
+        body=dst.read_text()
+        published=json.loads(body)["events"]
+        self.assertEqual(len(published),1)
+        self.assertEqual(published[0]["title"],"Public stage")
+        self.assertEqual(published[0]["groups"][0]["starts"],starts)
+        self.assertEqual(published[0]["groups"][0]["results"][0],"Updated display name")
+        self.assertIn("Other player",published[0]["players"])
+        self.assertNotIn("478123456789",body)
+        self.assertNotIn(str(OFFSET+1),body)
+        self.assertNotIn("private results proof",body)
+        self.assertNotIn("private seed",body)
+
 if __name__=="__main__":unittest.main()
