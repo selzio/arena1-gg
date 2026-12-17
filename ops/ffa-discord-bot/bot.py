@@ -9,11 +9,24 @@ from tournament import RULES, RuleError, Tournament, require, utc_text
 log = logging.getLogger("arena1")
 BASE = Path(__file__).resolve().parent
 
+def has_organizer_access(interaction, organizer_role):
+    user = interaction.user
+    return (
+        getattr(interaction.guild, "owner_id", None) == user.id
+        or interaction.permissions.manage_guild
+        or interaction.permissions.administrator
+        or user.guild_permissions.manage_guild
+        or bool(organizer_role and any(role.id == organizer_role for role in user.roles))
+    )
+
+
 def make_bot(guild_id, organizer_role, db):
     from sys import path
     path.insert(0,str(BASE.parent/"ffa-seeding"))
     from server import qlstats
-    client=discord.Client(intents=discord.Intents.none(),allowed_mentions=discord.AllowedMentions.none())
+    intents=discord.Intents.none()
+    intents.guilds=True  # Keeps guild ownership and roles current; not a privileged intent.
+    client=discord.Client(intents=intents,allowed_mentions=discord.AllowedMentions.none())
     tree=app_commands.CommandTree(client, fallback_to_global=False)
     guild=discord.Object(id=guild_id)
     player=app_commands.Group(name="ffa",description="ARENA1 FFA tournament / Чемпионат")
@@ -34,8 +47,7 @@ def make_bot(guild_id, organizer_role, db):
 
     def organizer(i):
         member(i)
-        require(i.user.guild_permissions.manage_guild or (organizer_role and any(r.id==organizer_role for r in i.user.roles)),
-                "Только организатор ARENA1.")
+        require(has_organizer_access(i,organizer_role),"Только организатор ARENA1.")
 
     def nick(s, uid):
         return discord.utils.escape_markdown(s["players"][uid]["name"])
@@ -75,9 +87,12 @@ def make_bot(guild_id, organizer_role, db):
     @player.command(name="status",description="Моя заявка, группа, матч или резерв")
     async def status(i:discord.Interaction):
         uid=member(i);s=db.read()
+        lines=["Доступ организатора: есть. Команды управления: /ffa-admin."] if has_organizer_access(i,organizer_role) else []
         if not s or uid not in s["players"]:
-            await reply(i,"У тебя нет заявки игрока. Роль наблюдателя или стримера согласуй с организатором.");return
-        lines=["Check-in принят." if s["players"][uid]["checked"] else "Заявка есть, check-in не пройден."]
+            lines.append("Заявки игрока нет. Для управления турниром она не нужна." if lines else
+                         "У тебя нет заявки игрока. Роль наблюдателя или стримера согласуй с организатором.")
+            await reply(i,"\n".join(lines));return
+        lines.append("Check-in принят." if s["players"][uid]["checked"] else "Заявка есть, check-in не пройден.")
         if uid in s.get("reserve",[]):
             lines.append(f"Резерв: позиция {s['reserve'].index(uid)+1}.")
         for match,roster in s["groups"].items():
