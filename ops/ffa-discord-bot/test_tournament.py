@@ -147,6 +147,9 @@ class Rules(unittest.TestCase):
                 self.assertTrue(i.response.send_message.await_args.kwargs["ephemeral"])
                 await buttons["Записаться"].callback(i)
                 self.assertEqual(i.response.send_modal.await_args.args[0].title,"Регистрация ARENA1 FFA")
+                i.locale="en-US"
+                await buttons["Записаться"].callback(i)
+                self.assertEqual(i.response.send_modal.await_args.args[0].title,"ARENA1 FFA Registration")
                 with self.assertRaises(RuleError):
                     await player.get_command("panel").callback(i,True)
                 with self.assertRaises(RuleError):
@@ -188,17 +191,29 @@ class Rules(unittest.TestCase):
         now=int(time.time())
         async def verify():
             with patch("bot.discord.Member",NS), patch.object(client,"get_channel",return_value=channel):
-                await admin.get_command("open").callback(actor)
+                await admin.get_command("open").callback(actor,"almostlost")
                 channel.send.assert_not_called()
                 form=actor.response.send_modal.await_args.args[0]
                 form.name_field._value="ARENA1 Test"
                 form.starts_field._value=utc(now+7200)
                 form.description_field._value="Synthetic announcement"
+                form.title_en._value="English tournament"
+                form.description_en._value="English details"
                 await form.on_submit(actor)
                 channel.send.assert_awaited_once()
                 self.assertEqual(fields(channel.send.await_args.kwargs["view"]),{"register","schedule","participants"})
                 saved=self.db.read()
                 self.assertEqual(saved["announcement_message"],777)
+                self.assertEqual(saved["title_en"],"English tournament")
+                self.assertEqual(saved["map"],"almostlost")
+                posted=channel.send.await_args.args[0]
+                self.assertLess(posted.index("English tournament"),posted.index("ARENA1 Test"))
+                self.assertEqual(posted.count(f"<t:{saved['event_starts']}:F>"),1)
+                self.assertEqual(channel.send.await_args.kwargs["embed"].image.url,"https://arena1.gg/assets/ffa-editorial/almost-lost.jpg")
+                from public_stage import public_event
+                exported=public_event(saved,121,456)
+                self.assertEqual(exported["map"],"almostlost")
+                self.assertEqual(exported["title_en"],"English tournament")
                 self.assertIn("1",saved["players"])
                 self.assertIn(f"<t:{saved['event_starts']}:F>",channel.send.await_args.args[0])
                 with self.assertRaises(RuleError):
@@ -406,6 +421,8 @@ class Rules(unittest.TestCase):
                 form.name_field._value="Alternate"
                 form.starts_field._value=form.starts_field.default
                 form.description_field._value="Edited alternate description"
+                form.title_en._value="English tournament"
+                form.description_en._value="English details"
                 await form.on_submit(i)
                 self.assertEqual(alternate.read()["description"],"Edited alternate description")
                 self.assertEqual(self.db.read()["description"],"Main description")
