@@ -276,6 +276,34 @@ def make_bot(guild_id, organizer_role, db):
         async def application(self,i,button):
             await button_action(i,status.callback)
 
+        @discord.ui.button(label="Группы и расписание",style=discord.ButtonStyle.secondary,custom_id="arena1:ffa:v1:schedule")
+        async def schedule(self,i,button):
+            await button_action(i,show_schedule)
+
+    async def show_schedule(i):
+        member(i)
+        s=db.read()
+        if not s.get("groups"):
+            await reply(i,"Расписание появится после жеребьёвки.")
+            return
+        lines=["**ARENA1 FFA · Группы и расписание**"]
+        for match in sorted(s["groups"],key=lambda k:(k=="FINAL",k)):
+            roster=s["groups"][match]
+            names=", ".join(nick(s,u) for u in roster)
+            lines.append(f"**{match_label(s,match)}** ({len(roster)}): {names}")
+        if "FINAL" not in s["groups"]:
+            lines.append("Финал: состав после завершения групповых матчей.")
+        lines.append("Свою группу можно проверить через «Моя заявка».")
+        # Keep one private response per group if names do not fit in one response.
+        chunk=""
+        for line in lines:
+            if chunk and len(chunk)+1+len(line)>1850:
+                await reply(i,chunk)
+                chunk=""
+            chunk+=("\n" if chunk else "")+line
+        if chunk:
+            await reply(i,chunk)
+
     class OrganizerPanel(discord.ui.View):
         def __init__(self):
             super().__init__(timeout=900)
