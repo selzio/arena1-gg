@@ -25,6 +25,12 @@ main,.site-foot{width:min(1080px,calc(100% - 32px));margin:auto}.hero{border-bot
   .hero .tour-cover h1{font-size:clamp(1.85rem,8.5vw,3.8rem)}
   .tour-map{bottom:.7rem}
 }
+
+.stage-stack{display:grid;gap:.8rem}.stage-tile{border:1px solid var(--a1-rule,#383a40);border-radius:.55rem;background:var(--a1-panel,#171717);overflow:hidden}
+.stage-tile[open]{border-top:2px solid var(--a1-accent,#ff785f)}.stage-toggle{cursor:pointer;list-style:none;display:flex;gap:1rem;align-items:center;justify-content:space-between;padding:clamp(.95rem,3vw,1.35rem);min-height:56px}
+.stage-toggle::-webkit-details-marker{display:none}.stage-toggle::after{content:"+";flex:none;color:var(--a1-accent,#ff785f);font-size:1.4rem;line-height:1}.stage-tile[open]>.stage-toggle::after{content:"−"}.stage-toggle:focus-visible{outline:2px solid var(--a1-accent,#ff785f);outline-offset:-4px}
+.stage-label{display:grid;gap:.26rem;min-width:0;overflow-wrap:anywhere}.stage-label strong{font:750 clamp(1.1rem,3vw,1.5rem)/1.16 Xolonium,system-ui,sans-serif;color:var(--a1-heading,#fff)}.stage-label .tag{width:fit-content;margin:0}
+.stage-panel{border-top:1px solid var(--a1-rule,#383a40);padding:clamp(.9rem,3vw,1.35rem)}.stage-panel .intro{margin:0}.stage-panel .section:last-child{margin-bottom:0}
 </style>
 <body data-arena-shell="tournaments"><main><section class="hero" aria-labelledby="heading">
 <div class="tour-cover"><img class="tour-shot" src="/assets/ffa-editorial/almost-lost.jpg" alt="" fetchpriority="high" decoding="async"><div class="tour-title"><p class="eyebrow">ARENA1 / QUAKE LIVE / FFA</p><h1 id="heading">Турниры</h1></div><span class="tour-map">ALMOST LOST / QUAKE LIVE</span></div>
@@ -46,37 +52,52 @@ function phase(e,t){const key=e.phase==="groups"?"groupsStage":e.phase;return ["
 function discord(e){return typeof e.announcement_url==="string"&&/^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(e.announcement_url)?e.announcement_url:null}
 function section(title){const node=el("section",undefined,"section");node.append(el("h2",title));return node}
 function summary(e,t,head,c){const box=el("article",undefined,c), count=Array.isArray(e.players)?e.players.length:0;box.append(el("p",phase(e,t),"tag"),el(head,e.title),el("p",date(e.starts,t),"muted"));if(!terminal.has(e.phase)||count)box.append(el("p",t.registered+": "+count+(Number.isInteger(e.checked_count)&&e.phase!=="registration"?" · "+t.checked+": "+e.checked_count:""),"muted"));if(typeof e.description==="string"&&e.description)box.append(el("p",e.description,"pre"));return box}
-function render(){const t=i[lang];document.title=t.title+" · ARENA1";document.getElementById("heading").textContent=t.title;document.getElementById("lede").textContent=t.lede;view.replaceChildren();
+const opened=new Map();
+function stageContent(e,t,detail=false){
+ const frag=document.createDocumentFragment();
+ const info=summary(e,t,"h2","intro stage-info");
+ if(!detail){const duplicate=info.querySelector("h2"); if(duplicate)duplicate.remove()}
+ if(discord(e))info.append(link(e.phase==="registration"?t.signUp:t.discord,discord(e),"cta discord"));
+ frag.append(info);
+ const roster=list(e.players,"chips"), people=section(t.players);
+ people.append(roster.children.length?roster:el("p",t.noPlayers,"muted"));frag.append(people);
+ const schedule=section(t.groups+" / "+(lang==="ru"?"Расписание и результаты":"Schedule and results")), grid=el("div",undefined,"grid");
+ for(const g of Array.isArray(e.groups)?e.groups:[]){
+   if(!g||typeof g.code!=="string")continue;
+   const box=el("article",undefined,"group"),results=list(g.results,"score");
+   box.append(el("h3",g.code==="FINAL"?t.final:t.group+" "+g.code),el("p",date(g.starts,t),"muted"),list(g.players,"chips"),el("h4",t.results),results.children.length?results:el("p",t.pending,"muted"));grid.append(box);
+ }
+ schedule.append(grid.children.length?grid:el("p",t.nogroups,"muted"));frag.append(schedule);return frag
+}
+function render(){const t=i[lang];document.title=t.title+" · ARENA1";document.getElementById("heading").textContent=t.title;document.getElementById("lede").textContent=t.lede;
+ for(const entry of view.querySelectorAll("details[data-stage]"))opened.set(entry.dataset.stage,entry.open);
+ view.replaceChildren();
  status.textContent=state!=="ready"?t[state]:(!Number.isFinite(data.updated_at)||Date.now()/1000-data.updated_at>86400)?t.stale:"";if(state!=="ready")return;
  const events=data.events.filter(e=>e&&typeof e.id==="string"&&typeof e.title==="string");
  if(stage!==null){
    view.append(link(t.back,url(),"nav"));
    const e=events.find(v=>v.id===stage);if(!e){view.append(el("p",t.missing));return}
-   document.title=e.title+" · ARENA1";
-   const details=summary(e,t,"h2","intro stage-info");
-   if(discord(e))details.append(link(e.phase==="registration"?t.signUp:t.discord,discord(e),"cta discord"));
-   view.append(details);
-   const roster=list(e.players,"chips"), people=section(t.players);
-   people.append(roster.children.length?roster:el("p",t.noPlayers,"muted"));view.append(people);
-   const schedule=section(t.groups+" / "+(lang==="ru"?"Расписание и результаты":"Schedule and results")), grid=el("div",undefined,"grid");
-   for(const g of Array.isArray(e.groups)?e.groups:[]){
-      if(!g||typeof g.code!=="string")continue;
-      const box=el("article",undefined,"group"),results=list(g.results,"score");
-      box.append(el("h3",g.code==="FINAL"?t.final:t.group+" "+g.code),el("p",date(g.starts,t),"muted"),list(g.players,"chips"),el("h4",t.results),results.children.length?results:el("p",t.pending,"muted"));grid.append(box)
-   }
-   schedule.append(grid.children.length?grid:el("p",t.nogroups,"muted"));view.append(schedule);return
+   document.title=e.title+" · ARENA1";view.append(stageContent(e,t,true));return
  }
+ const priority={live:0,running:0,groups:0,final:0,checkin:1,registration:2,scheduled:3,published:3,draft:4};
  for(const [past,title,empty] of [[false,t.active,t.noActive],[true,t.archive,t.noArchive]]){
-   const block=section(title), grid=el("div",undefined,"grid");
-   const relevant=events.filter(e=>terminal.has(e.phase)===past).sort((a,b)=>past?(b.starts||0)-(a.starts||0):(a.starts||Infinity)-(b.starts||Infinity));
-   for(const e of relevant){const card=summary(e,t,"h3","card");card.append(link(t.open,url(e.id),"cta"));grid.append(card)}
-   block.append(grid.children.length?grid:el("p",empty,"muted"));view.append(block)
+   const block=section(title), stack=el("div",undefined,"stage-stack");
+   const relevant=events.filter(e=>terminal.has(e.phase)===past).sort((a,b)=>past?(b.starts||0)-(a.starts||0):((priority[a.phase]??5)-(priority[b.phase]??5))||((a.starts||Infinity)-(b.starts||Infinity)));
+   relevant.forEach((e,j)=>{
+     const details=el("details",undefined,"stage-tile");details.dataset.stage=e.id;details.open=opened.has(e.id)?opened.get(e.id):!past&&j===0;
+     const heading=el("summary",undefined,"stage-toggle");
+     const label=el("span",undefined,"stage-label");label.append(el("span",phase(e,t),"tag"),el("strong",e.title),el("span",date(e.starts,t),"muted"));
+     heading.append(label);
+     const panel=el("div",undefined,"stage-panel");panel.append(stageContent(e,t));details.append(heading,panel);stack.append(details);
+   });
+   block.append(stack.children.length?stack:el("p",empty,"muted"));view.append(block)
  }
  const how=section(t.how), panel=el("div",undefined,"intro");
  panel.append(el("p",t.instructions,"header-note"),link("Discord ARENA1","https://discord.gg/fGrjNUSkx","cta discord"));how.append(panel);view.append(how)
 }
 window.addEventListener("arena1:language",e=>{if(e.detail!=="ru"&&e.detail!=="en")return;lang=e.detail;history.replaceState({}, "",url(stage===null?undefined:stage));render()});
 render();
-async function refresh(){try{const r=await fetch("/tournaments/data.json",{cache:"no-store",headers:{Accept:"application/json"}});if(!r.ok)throw Error();const v=await r.json();if(!v||!Array.isArray(v.events))throw Error();const changed=!data||v.updated_at!==data.updated_at;data=v;state="ready";if(changed)render()}catch{if(!data){state="error";render()}}}
+let previous="";
+async function refresh(){try{const r=await fetch("/tournaments/data.json",{cache:"no-store",headers:{Accept:"application/json"}});if(!r.ok)throw Error();const v=await r.json();if(!v||!Array.isArray(v.events))throw Error();const fingerprint=JSON.stringify(v.events),changed=state!=="ready"||fingerprint!==previous;data=v;state="ready";previous=fingerprint;if(changed)render();else status.textContent=(!Number.isFinite(v.updated_at)||Date.now()/1000-v.updated_at>86400)?i[lang].stale:""}catch{if(!data){state="error";render()}}}
 refresh();window.setInterval(refresh,60000);
 </script></body></html>
