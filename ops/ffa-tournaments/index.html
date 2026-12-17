@@ -64,7 +64,7 @@ const terminal=new Set(["done","completed","finished","cancelled"]);
 function phase(e,t){const key=e.phase==="groups"?"groupsStage":e.phase;return ["draft","registration","checkin","published","scheduled","groupsStage","final","live","running",...terminal].includes(key)?t[key]:t.unknown}
 function discord(e){return typeof e.announcement_url==="string"&&/^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(e.announcement_url)?e.announcement_url:null}
 function section(title, level="h2"){const node=el("section",undefined,"section");node.append(el(level,title,"section-heading"));return node}
-function summary(e,t,head,c){const box=el("article",undefined,c), count=Array.isArray(e.players)?e.players.length:0;box.append(el("p",phase(e,t),"tag"),...(head?[el(head,e.title)]:[]),el("p",date(e.starts,t),"muted"));if(!terminal.has(e.phase)||count)box.append(el("p",t.registered+": "+count+(Number.isInteger(e.checked_count)&&e.phase!=="registration"?" · "+t.checked+": "+e.checked_count:""),"muted"));if(typeof e.description==="string"&&e.description)box.append(el("p",e.description,"pre"));return box}
+function summary(e,t,head,c){const box=el("article",undefined,c), count=Array.isArray(e.players)?e.players.length:0;box.append(el("p",phase(e,t),"tag"),...(head?[el(head,copyField(e,"title"))]:[]),el("p",date(e.starts,t),"muted"));if(!terminal.has(e.phase)||count)box.append(el("p",t.registered+": "+count+(Number.isInteger(e.checked_count)&&e.phase!=="registration"?" · "+t.checked+": "+e.checked_count:""),"muted"));if(typeof copyField(e,"description")==="string"&&copyField(e,"description"))box.append(el("p",copyField(e,"description"),"pre"));return box}
 
 // Only assign verified game screenshots. Existing official second FFA stage has a fixed Almost Lost map.
 function stageMapImage(stage, lang, className) {
@@ -84,6 +84,7 @@ function stageMapImage(stage, lang, className) {
   return image;
 }
 
+function copyField(e,key){const value=lang==="en"?e[key+"_en"]:null;return typeof value==="string"&&value.trim()?value:e[key];}
 const opened=new Map();
 function stageContent(e,t,detail=false){
  const frag=document.createDocumentFragment();
@@ -109,7 +110,7 @@ function render(){const t=i[lang];document.title=t.title+" · ARENA1";document.g
  if(stage!==null){
    view.append(link(t.back,url(),"nav"));
    const e=events.find(v=>v.id===stage);if(!e){view.append(el("p",t.missing));return}
-   document.title=e.title+" · ARENA1";view.append(stageContent(e,t,true));return
+   document.title=copyField(e,"title")+" · ARENA1";view.append(stageContent(e,t,true));return
  }
  const priority={live:0,running:0,groups:0,final:0,checkin:1,registration:2,scheduled:3,published:3,draft:4};
  for(const [past,title,empty] of [[false,t.active,t.noActive],[true,t.archive,t.noArchive]]){
@@ -118,7 +119,7 @@ function render(){const t=i[lang];document.title=t.title+" · ARENA1";document.g
    relevant.forEach((e,j)=>{
      const details=el("details",undefined,"stage-tile");details.dataset.stage=e.id;details.open=opened.has(e.id)?opened.get(e.id):!past&&j===0;
      const heading=el("summary",undefined,"stage-toggle");
-     const label=el("h3",undefined,"stage-label");label.append(el("span",phase(e,t),"tag"),el("strong",e.title),el("span",date(e.starts,t),"muted"));
+     const label=el("h3",undefined,"stage-label");label.append(el("span",phase(e,t),"tag"),el("strong",copyField(e,"title")),el("span",date(e.starts,t),"muted"));
      heading.append(label);const shot=stageMapImage(e,lang,"stage-map-thumb");if(shot)heading.append(shot);
      const panel=el("div",undefined,"stage-panel");panel.append(stageContent(e,t));details.append(heading,panel);stack.append(details);
    });
