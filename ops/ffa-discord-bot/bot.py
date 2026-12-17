@@ -82,7 +82,7 @@ def has_organizer_access(interaction, organizer_role):
     )
 
 
-def make_bot(guild_id, organizer_role, db):
+def make_bot(guild_id, organizer_role, db, channel_databases=None):
     from sys import path
     path.insert(0,str(BASE.parent/"ffa-seeding"))
     from server import qlstats
@@ -95,6 +95,13 @@ def make_bot(guild_id, organizer_role, db):
     admin=app_commands.Group(name="ffa-admin",description="Управление чемпионатом ARENA1")
     access={}
     announcement_lock=asyncio.Lock()
+    channel_databases=channel_databases or {}
+
+    def event_db(i):
+        return channel_databases.get(getattr(i,"channel_id",None),db)
+
+    def access_key(i,match):
+        return str(event_db(i).filename),match
 
     async def reply(i, message, *, private=True):
         if len(message)>1900:
@@ -128,7 +135,7 @@ def make_bot(guild_id, organizer_role, db):
 
     @player.command(name="rules",description="Регламент и текущий этап / Rules and status")
     async def rules(i:discord.Interaction):
-        member(i);s=db.read()
+        member(i);s=event_db(i).read()
         stage={"registration":"регистрация открыта","checkin":"идёт check-in","groups":"групповой этап","final":"финал","done":"турнир завершён"}.get(s.get("phase"),"регистрация ещё не открыта")
         if s.get("phase")=="checkin":
             stage+=f" до <t:{s['checkin_until']}:F>" if time.time()<s["checkin_until"] else " завершён, ждём жеребьёвку"
@@ -136,18 +143,18 @@ def make_bot(guild_id, organizer_role, db):
 
     async def save_registration(i,sid,manual_name="",steam_name=None):
         uid=member(i)
-        name=db.register(uid,manual_name,sid,steam_nickname=steam_name)
+        name=event_db(i).register(uid,manual_name,sid,steam_nickname=steam_name)
         source="Ник взят из Steam." if steam_name else "Ник сохранён в профиле."
         await reply(i,f"Заявка сохранена: {discord.utils.escape_markdown(name)}. {source} Когда откроется check-in, подтверди участие. Заявка не гарантирует место.")
 
     @player.command(name="register",description="Подать заявку по ссылке Steam или SteamID64")
     async def register(i:discord.Interaction,steam:str):
         uid=member(i)
-        require(db.read().get("phase")=="registration","Регистрация закрыта.")
+        require(event_db(i).read().get("phase")=="registration","Регистрация закрыта.")
         await i.response.defer(ephemeral=True)
         sid,profile_name=await lookup_steam_profile(steam)
         require(sid,"Steam не подтвердил короткую ссылку. Пришли ссылку /profiles/… с числовым ID или SteamID64.")
-        saved,_=db.player_profile(uid)
+        saved,_=event_db(i).player_profile(uid)
         if not profile_name and not saved:
             await i.followup.send(
                 "Steam не отдал имя, и сохранённого ника ещё нет. Укажи игровой ник, чтобы завершить заявку.",
@@ -158,20 +165,20 @@ def make_bot(guild_id, organizer_role, db):
 
     @player.command(name="nickname",description="Изменить игровой ник в профиле и результатах")
     async def set_nickname(i:discord.Interaction,nickname:str):
-        name=db.update_nickname(member(i),nickname)
+        name=event_db(i).update_nickname(member(i),nickname)
         await reply(i,f"Новый игровой ник: {discord.utils.escape_markdown(name)}. В прошлых результатах сменится имя, не места или счёт.")
 
     @player.command(name="withdraw",description="Отозвать заявку до жеребьёвки")
     async def withdraw(i:discord.Interaction):
-        db.withdraw(member(i));await reply(i,"Заявка отозвана.")
+        event_db(i).withdraw(member(i));await reply(i,"Заявка отозвана.")
 
     @player.command(name="checkin",description="Подтвердить участие перед жеребьёвкой")
     async def checkin(i:discord.Interaction):
-        db.checkin(member(i));await reply(i,"Check-in принят. Проверь свою группу или резерв через /ffa status после жеребьёвки.")
+        event_db(i).checkin(member(i));await reply(i,"Check-in принят. Проверь свою группу или резерв через /ffa status после жеребьёвки.")
 
     @player.command(name="status",description="Моя заявка, группа, матч или резерв")
     async def status(i:discord.Interaction):
-        uid=member(i);s=db.read()
+        uid=member(i);s=event_db(i).read()
         lines=["Доступ организатора: есть. Команды управления: /ffa-admin."] if has_organizer_access(i,organizer_role) else []
         if not s or uid not in s["players"]:
             lines.append("Заявки игрока нет. Для управления турниром она не нужна." if lines else
@@ -204,25 +211,25 @@ def make_bot(guild_id, organizer_role, db):
     @player.command(name="participants",description="Посмотреть игровые ники подавших заявку")
     async def participants(i:discord.Interaction):
         uid=member(i)
-        s=db.read()
+        s=event_db(i).read()
         require(uid in s.get("players",{}) or has_organizer_access(i,organizer_role),
                 "Список заявок доступен зарегистрированным игрокам.")
         await send_entrants(i,s)
 
     @player.command(name="connect",description="Получить доступ к своему матчу личным ответом")
     async def connect(i:discord.Interaction,match:str):
-        uid=member(i);match=match.strip().upper();s=db.read()
+        uid=member(i);match=match.strip().upper();s=event_db(i).read()
         require(match in s.get("groups",{}) and match not in s["results"], "Нет незавершённого матча.")
         require(uid in s["groups"][match] or uid in s.get("observers",{}).get(match,[]),"Ты не допущен к этому матчу.")
-        require(match in access,"Организатор ещё не открыл вход.")
-        addr,secret=access[match]
+        require(access_key(i,match) in access,"Организатор ещё не открыл вход.")
+        addr,secret=access[access_key(i,match)]
         mode="Игровое место: войди как игрок, после проверки нажми Ready." if uid in s["groups"][match] else "Место наблюдателя: оставайся в Spectate."
         await reply(i,f"{mode}\nАдрес: \u0060{addr}\u0060\nПароль: \u0060{secret}\u0060\nНе пересылай и не показывай в эфире.")
 
     @admin.command(name="open",description="Заполнить форму и опубликовать анонс этапа в этом канале")
     async def open_event(i:discord.Interaction):
         organizer(i)
-        s=db.read()
+        s=event_db(i).read()
         require(not s or (s.get("phase")=="registration" and not s.get("announcement_message")),
                 "У этого этапа уже есть анонс или регистрация завершена.")
         await i.response.send_modal(AnnouncementForm())
@@ -230,16 +237,16 @@ def make_bot(guild_id, organizer_role, db):
     @admin.command(name="announce-refresh",description="Обновить опубликованный анонс этапа, не создавая новый")
     async def refresh_event_announcement(i:discord.Interaction):
         organizer(i)
-        require(db.read().get("announcement_message"),"У этапа ещё нет опубликованного анонса.")
+        require(event_db(i).read().get("announcement_message"),"У этапа ещё нет опубликованного анонса.")
         await i.response.defer(ephemeral=True)
-        await reply(i,await refresh_announcement() or "Анонс обновлён.")
+        await reply(i,await refresh_announcement(event_db(i)) or "Анонс обновлён.")
 
     @admin.command(name="checkin",description="Закрыть запись и открыть check-in до указанного UTC")
     async def start_checkin(i:discord.Interaction,until_utc:str):
-        organizer(i);d=utc_text(until_utc);db.open_checkin(d)
+        organizer(i);d=utc_text(until_utc);event_db(i).open_checkin(d)
         await i.response.defer(ephemeral=True)
-        warning=await refresh_announcement()
-        s=db.read()
+        warning=await refresh_announcement(event_db(i))
+        s=event_db(i).read()
         line=("В анонсе появилась кнопка «Подтвердить участие»." if s.get("announcement_message") and not warning
               else "Игроки могут подтвердить участие через /ffa checkin.")
         await reply(i,f"Check-in открыт до <t:{d}:F>. {line}"+("\n"+warning if warning else ""))
@@ -247,11 +254,11 @@ def make_bot(guild_id, organizer_role, db):
     @admin.command(name="entrants",description="Посмотреть число заявок и кто прошёл check-in")
     async def entrants(i:discord.Interaction):
         organizer(i)
-        await send_entrants(i,db.read(),admin_view=True)
+        await send_entrants(i,event_db(i).read(),admin_view=True)
 
     @admin.command(name="draw",description="Жеребьёвка после check-in; для 2–3 групп задай квоты через запятую")
     async def draw(i:discord.Interaction,seed:str,final_slots:str=""):
-        organizer(i);s=db.read()
+        organizer(i);s=event_db(i).read()
         require(s.get("phase")=="checkin" and time.time()>=s["checkin_until"],"Дождись завершения check-in.")
         require(not final_slots or re.fullmatch(r"[2-8](?:\s*,\s*[2-8]){1,3}",final_slots.strip()),"Квоты указываются через запятую, например 3,3,2.")
         quotas=[int(x) for x in final_slots.split(",")] if final_slots else []
@@ -266,31 +273,31 @@ def make_bot(guild_id, organizer_role, db):
         except Exception:
             log.warning("QLStats lookup failed; using unrated draw")
             ratings={};note="QLStats недоступен: игроки распределены без рейтингов."
-        await asyncio.to_thread(db.draw,seed,quotas,ratings)
-        warning=await refresh_announcement()
+        await asyncio.to_thread(event_db(i).draw,seed,quotas,ratings)
+        warning=await refresh_announcement(event_db(i))
         if warning:
             await reply(i,warning)
-        await reply(i,note+"\n"+groups_text(db.read()))
+        await reply(i,note+"\n"+groups_text(event_db(i).read()))
 
     @admin.command(name="schedule",description="Назначить время матча: YYYY-MM-DD HH:MM UTC")
     async def schedule(i:discord.Interaction,match:str,starts_utc:str):
-        organizer(i);d=utc_text(starts_utc);db.schedule_match(match.strip().upper(),d)
+        organizer(i);d=utc_text(starts_utc);event_db(i).schedule_match(match.strip().upper(),d)
         await reply(i,f"Назначено <t:{d}:F>. Используй /ffa-admin publish для публикации.")
 
     @admin.command(name="observer",description="Допустить или убрать наблюдателя/стримера для конкретного матча")
     async def observer(i:discord.Interaction,match:str,user:discord.Member,admit:bool=True):
-        organizer(i);db.admit_observer(match.strip().upper(),str(user.id),admit);await reply(i,"Список наблюдателей обновлён.")
+        organizer(i);event_db(i).admit_observer(match.strip().upper(),str(user.id),admit);await reply(i,"Список наблюдателей обновлён.")
 
     @admin.command(name="substitute",description="До начала матча заменить неявившегося следующим из резерва")
     async def substitute(i:discord.Interaction,match:str,withdrawn:discord.Member):
         organizer(i);k=match.strip().upper()
-        require(k not in access,"Сначала закрой выдачу пароля и смени пароль на сервере.")
-        uid=db.substitute(k,str(withdrawn.id))
-        await reply(i,f"Состав обновлён: {nick(db.read(),uid)} вошёл из резерва. Опубликуй изменения отдельно.")
+        require(access_key(i,k) not in access,"Сначала закрой выдачу пароля и смени пароль на сервере.")
+        uid=event_db(i).substitute(k,str(withdrawn.id))
+        await reply(i,f"Состав обновлён: {nick(event_db(i).read(),uid)} вошёл из резерва. Опубликуй изменения отдельно.")
 
     @admin.command(name="access",description="Открыть личную выдачу адреса и пароля для матча")
     async def open_access(i:discord.Interaction,match:str):
-        organizer(i); match=match.strip().upper();s=db.read()
+        organizer(i); match=match.strip().upper();s=event_db(i).read()
         require(match in s.get("groups",{}) and match not in s["results"],"Нет незавершённого матча.")
         # Avoid leaking password in command invocation; accept it in a modal.
         class AccessModal(discord.ui.Modal,title="Доступ к матчу"):
@@ -299,12 +306,13 @@ def make_bot(guild_id, organizer_role, db):
             async def on_submit(self,j):
                 try:
                     organizer(j)
-                    state=db.read()
+                    require(event_db(j) is event_db(i),"Открой форму в канале выбранного этапа.")
+                    state=event_db(j).read()
                     require(match in state.get("groups",{}) and match not in state["results"],"Матч уже закрыт.")
                     a=self.address.value.strip();pw=self.password.value.strip()
                     require(re.fullmatch(r"[a-zA-Z0-9.-]+:[0-9]{1,5}",a) and 1<=int(a.rsplit(":",1)[1])<=65535
                             and re.fullmatch(r"[A-Za-z0-9_.!+-]{4,50}",pw),"Проверь адрес и пароль. Пароль: 4–50 знаков без пробелов.")
-                    access[match]=(a,pw)
+                    access[access_key(j,match)]=(a,pw)
                     await reply(j,"Адрес и пароль доступны только допущенным через /ffa connect.")
                 except RuleError as e:
                     await reply(j,str(e))
@@ -312,23 +320,23 @@ def make_bot(guild_id, organizer_role, db):
 
     @admin.command(name="access-close",description="Закрыть выдачу пароля матча")
     async def close_access(i:discord.Interaction,match:str):
-        organizer(i);access.pop(match.strip().upper(),None);await reply(i,"Выдача закрыта. На игровом сервере меняй пароль отдельно.")
+        organizer(i);access.pop(access_key(i,match.strip().upper()),None);await reply(i,"Выдача закрыта. На игровом сервере меняй пароль отдельно.")
 
     @admin.command(name="match",description="Посмотреть нумерованный состав конкретного матча")
     async def show_match(i:discord.Interaction,match:str):
-        organizer(i);s=db.read();k=match.strip().upper()
+        organizer(i);s=event_db(i).read();k=match.strip().upper()
         require(k in s.get("groups",{}),"Матч не найден.")
         await reply(i,match_label(s,k)+"\n"+"\n".join(f"{n}. {nick(s,u)}" for n,u in enumerate(s["groups"][k],1)))
 
     @admin.command(name="result",description="Утвердить места по номерам из /ffa-admin match и приложить основание")
     async def result(i:discord.Interaction,match:str,places:str,proof:str):
-        organizer(i);s=db.read();k=match.strip().upper()
+        organizer(i);s=event_db(i).read();k=match.strip().upper()
         require(k in s.get("groups",{}),"Матч не найден.")
         require(re.fullmatch(r"[1-8](?:\s*,\s*[1-8]){0,7}",places.strip()),"Введи номера в порядке финиша: 2,1,4,3.")
         roster=s["groups"][k];positions=[int(v)-1 for v in places.split(",")]
         require(all(n<len(roster) for n in positions),"В списке есть номер вне состава.")
-        db.score(k,[roster[n] for n in positions],proof);access.pop(k,None)
-        s=db.read()
+        event_db(i).score(k,[roster[n] for n in positions],proof);access.pop(access_key(i,k),None)
+        s=event_db(i).read()
         msg="Места утверждены."
         if s["phase"]=="final" and k!="FINAL":msg+=" Состав финала готов."
         if s["phase"]=="done":msg+=f" Победитель: {nick(s,s['winner'])}."
@@ -336,7 +344,7 @@ def make_bot(guild_id, organizer_role, db):
 
     @admin.command(name="publish",description="Опубликовать составы или результаты в текущем канале без личных данных")
     async def publish(i:discord.Interaction,results:bool=False):
-        organizer(i);s=db.read()
+        organizer(i);s=event_db(i).read()
         if results:
             require(s.get("results"),"Утверждённых результатов пока нет.")
             msg="\n\n".join(f"**{match_label(s,k)}**\n"+"\n".join(f"{n}. {nick(s,u)}" for n,u in enumerate(v["order"],1)) for k,v in s["results"].items())
@@ -403,7 +411,7 @@ def make_bot(guild_id, organizer_role, db):
         async def set_missing_name(self,i,button):
             async def show(j):
                 require(member(j)==self.uid,"Эта кнопка для другого игрока.")
-                require(db.read().get("phase")=="registration","Регистрация закрыта.")
+                require(event_db(j).read().get("phase")=="registration","Регистрация закрыта.")
                 await j.response.send_modal(MissingNicknameForm(self.uid,self.sid))
             await button_action(i,show)
 
@@ -499,7 +507,8 @@ def make_bot(guild_id, organizer_role, db):
         starts=utc_text(starts_utc.strip())
         await i.response.defer(ephemeral=True)
         async with announcement_lock:
-            s=db.prepare_announcement(title,starts,description,channel.id)
+            stage=event_db(i)
+            s=stage.prepare_announcement(title,starts,description,channel.id)
             try:
                 post=await channel.send(announcement_content(s),view=announcement_view(s),
                                         allowed_mentions=discord.AllowedMentions.none())
@@ -507,12 +516,12 @@ def make_bot(guild_id, organizer_role, db):
                 await reply(i,"Анонс не отправлен: у бота нет доступа к каналу. Проверь права, затем повтори /ffa-admin open здесь.");return
             except discord.HTTPException:
                 await reply(i,"Discord не подтвердил отправку. Проверь канал перед повтором /ffa-admin open.");return
-            db.save_announcement(channel.id,post.id)
+            stage.save_announcement(channel.id,post.id)
         await reply(i,f"Анонс опубликован: {post.jump_url}. Регистрация открыта.")
 
-    async def refresh_announcement():
+    async def refresh_announcement(stage):
         async with announcement_lock:
-            s=db.read()
+            s=stage.read()
             if not s.get("announcement_message"):
                 return None
             try:
@@ -528,7 +537,7 @@ def make_bot(guild_id, organizer_role, db):
 
     async def show_schedule(i):
         member(i)
-        s=db.read()
+        s=event_db(i).read()
         if not s.get("groups"):
             await reply(i,"Расписание появится после жеребьёвки.")
             return
@@ -631,7 +640,14 @@ def main():
     profiles=os.getenv("ARENA1_PROFILE_DB")
     if profiles:
         Path(profiles).parent.mkdir(parents=True,exist_ok=True)
-    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID","0")),Tournament(path,profiles))
+    primary=Tournament(path,profiles)
+    channels={}
+    for raw in os.getenv("ARENA1_STAGE_CHANNELS","").split(","):
+        raw=raw.strip()
+        if raw:
+            channel_id=int(raw)
+            channels[channel_id]=Tournament(path.with_name(f"stage-{channel_id}.sqlite3"),primary.profiles)
+    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID","0")),primary,channels)
     bot.run(token)
 
 if __name__=="__main__":

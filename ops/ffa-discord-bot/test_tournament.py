@@ -303,4 +303,37 @@ class Rules(unittest.TestCase):
                 self.assertEqual(self.db.player_profile("2"),("Fallback nick",second))
         asyncio.run(verify())
 
+    def test_stages_are_isolated_by_channel_but_share_profile(self):
+        import asyncio
+        from types import SimpleNamespace as NS
+        from unittest.mock import AsyncMock, Mock
+        from bot import make_bot
+        self.registrations(1)
+        self.db.prepare_announcement("Original",int(time.time())+3600,"Old event",456)
+        self.db.save_announcement(456,777)
+        other=Tournament(self.path.with_name("stage-222.sqlite3"),self.db.profiles)
+        _,tree,guild=make_bot(121,0,self.db,{222:other})
+        player,admin=tree.get_commands(guild=guild)
+        def interaction(channel):
+            p=NS(manage_guild=False,administrator=False)
+            return NS(channel_id=channel,guild_id=121,guild=NS(owner_id=1),
+                      user=NS(id=1,guild_permissions=p,roles=[]),permissions=p,
+                      response=NS(is_done=Mock(return_value=False),send_message=AsyncMock(),send_modal=AsyncMock()))
+        async def verify():
+            with patch("bot.discord.Member",NS):
+                old=interaction(456)
+                new=interaction(222)
+                with self.assertRaises(RuleError):
+                    await admin.get_command("open").callback(old)
+                await admin.get_command("open").callback(new)
+                new.response.send_modal.assert_awaited_once()
+                await player.get_command("status").callback(new)
+                self.assertIn("Заявки игрока нет",new.response.send_message.await_args.args[0])
+                await player.get_command("status").callback(old)
+                self.assertIn("Заявка есть",old.response.send_message.await_args.args[0])
+                self.assertEqual(other.player_profile("1"),("Player 1",str(OFFSET+1)))
+                self.assertEqual(self.db.read()["announcement_message"],777)
+                self.assertFalse(other.read())
+        asyncio.run(verify())
+
 if __name__=="__main__":unittest.main()
