@@ -77,10 +77,10 @@ export default function FfaHome() {
               </h1>
             </div>
           </figure>
-          <div className="ffa-hero-details">
-            <p className="ffa-lead">{t.lead}</p>
-          </div>
         </section>
+        <div className="ffa-hero-details">
+          <p className="ffa-lead">{t.lead}</p>
+        </div>
         <dl className="ffa-stats" aria-label={t.stats}>
           {t.metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl>
