@@ -2,7 +2,6 @@ import { useState, type FC } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useLang } from "../hooks/useLang";
 import { useIsMobile } from "../hooks/useIsMobile";
-import { useTheme } from "../hooks/useTheme";
 import { C } from "../theme";
 
 const AC = "#4ade80";
@@ -64,7 +63,6 @@ const isPageActive = (pathname: string, path: string) =>
 export const TopNav: FC = () => {
   const { pathname } = useLocation();
   const { lang, setLang } = useLang();
-  const { theme, toggle } = useTheme();
   const mobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const activePage = PAGES.find((p) => isPageActive(pathname, p.path)) ?? PAGES[0];
@@ -110,14 +108,6 @@ export const TopNav: FC = () => {
         )}
 
         <div style={{ marginLeft: "auto", display: "flex", gap: 4, alignItems: "center" }}>
-          <button onClick={toggle} style={{
-            background: "none", border: "none", cursor: "pointer",
-            color: "#888", fontSize: 16, padding: "0 6px",
-            transition: "color 0.3s", lineHeight: 1,
-          }} title={theme === "dark" ? "Light mode" : "Dark mode"}>
-            {theme === "dark" ? "◐" : "◑"}
-          </button>
-
           {(["ru", "en"] as const).map((l) => (
             <button key={l} onClick={() => setLang(l)} style={{
               background: "none", border: "none", cursor: "pointer",
