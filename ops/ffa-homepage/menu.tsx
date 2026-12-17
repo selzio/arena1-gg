@@ -18,7 +18,7 @@ createRoot(document.getElementById("root")!).render(
         location.assign(href.href);
       }
     }}>
-      <TopNav /><FfaHome />
+      <header><TopNav /></header><FfaHome />
     </div>
   </BrowserRouter></LangProvider></ThemeProvider>
 );
