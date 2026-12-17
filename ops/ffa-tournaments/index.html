@@ -31,14 +31,26 @@ main,.site-foot{width:min(1080px,calc(100% - 32px));margin:auto}.hero{border-bot
 .stage-toggle::-webkit-details-marker{display:none}.stage-toggle::after{content:"+";flex:none;color:var(--a1-accent,#ff785f);font-size:1.4rem;line-height:1}.stage-tile[open]>.stage-toggle::after{content:"−"}.stage-toggle:focus-visible{outline:2px solid var(--a1-accent,#ff785f);outline-offset:-4px}
 .stage-label{display:grid;gap:.26rem;min-width:0;overflow-wrap:anywhere}.stage-label strong{font:750 clamp(1.1rem,3vw,1.5rem)/1.16 Xolonium,system-ui,sans-serif;color:var(--a1-heading,#fff)}.stage-label .tag{width:fit-content;margin:0}
 .stage-panel{border-top:1px solid var(--a1-rule,#383a40);padding:clamp(.9rem,3vw,1.35rem)}.stage-panel .intro{margin:0}.stage-panel .section:last-child{margin-bottom:0}
+
+/* One type scale for the cover, list, stage headers and their nested information. */
+.hero .tour-cover h1{font-size:clamp(2.35rem,6.7vw,4.85rem)}
+.section>.section-heading{margin:0 0 .75rem;font:800 clamp(1.35rem,3vw,2rem)/1.14 Xolonium,system-ui,sans-serif;letter-spacing:-.025em}
+.stage-info h2{font-size:clamp(1.5rem,4vw,2.15rem);line-height:1.16;margin:.3rem 0}
+.stage-label{margin:0;font:inherit}
+.stage-label strong{font-size:clamp(1.18rem,2.5vw,1.6rem)}
+.stage-panel .section>.section-heading,.stage-info~.section>.section-heading{font-size:clamp(1.03rem,2.1vw,1.3rem);letter-spacing:0}
+.stage-panel .section{margin:1.3rem 0}
+.group :is(h4,h5){font:750 1.04rem/1.3 Xolonium,system-ui,sans-serif;margin:0 0 .35rem}
+.results-label{font-weight:700}
+@media(max-width:380px){.hero .tour-cover h1{font-size:clamp(1.76rem,10vw,2.35rem)}}
 </style>
 <body data-arena-shell="tournaments"><main><section class="hero" aria-labelledby="heading">
 <div class="tour-cover"><img class="tour-shot" src="/assets/ffa-editorial/almost-lost.jpg" alt="" fetchpriority="high" decoding="async"><div class="tour-title"><p class="eyebrow">ARENA1 / QUAKE LIVE / FFA</p><h1 id="heading">Турниры</h1></div><span class="tour-map">ALMOST LOST / QUAKE LIVE</span></div>
 <p id="lede" class="muted tour-lede"></p></section><p id="status" class="status" role="status"></p><div id="view"></div><noscript>Включите JavaScript, чтобы увидеть расписание и результаты. Enable JavaScript to see the schedule and results.</noscript></main><footer class="site-foot"><span>ARENA1 · Quake Live</span><a href="https://discord.gg/fGrjNUSkx">Discord ARENA1</a></footer><script src="/assets/arena1-unified/masthead-v1.js?rev=865c50af"></script>
 <script>
-const i={ru:{title:"Турниры",lede:"Составы групп, расписание матчей и результаты. Время указано в твоём часовом поясе.",loading:"Загружаем турниры…",empty:"Опубликованных турниров пока нет.",missing:"Этот этап не найден.",error:"Не удалось загрузить турниры. Попробуй обновить страницу.",stale:"Данные не обновлялись больше суток. Расписание могло измениться.",back:"Все турниры",open:"Открыть этап",discord:"Анонс в Discord",checked:"Подтвердили участие",date:"Время уточняется",players:"Игроки",groups:"Группы",group:"Группа",results:"Результаты",pending:"Пока нет опубликованных результатов.",nogroups:"Группы пока не опубликованы.",draft:"Подготовка",registration:"Регистрация",published:"Опубликован",scheduled:"Запланирован",live:"Идёт",running:"Идёт",completed:"Завершён",finished:"Завершён",cancelled:"Отменён",unknown:"Статус уточняется"},en:{title:"Tournaments",lede:"Groups, match schedules, and results. Times are shown in your local time zone.",loading:"Loading tournaments…",empty:"No tournaments have been published yet.",missing:"This stage wasn’t found.",error:"Couldn’t load tournaments. Try refreshing the page.",stale:"Data hasn’t been updated in over a day. The schedule may have changed.",back:"All tournaments",open:"Open stage",discord:"Announcement on Discord",checked:"Checked in",date:"Time to be announced",players:"Players",groups:"Groups",group:"Group",results:"Results",pending:"No results have been published yet.",nogroups:"Group assignments are not published yet.",draft:"In preparation",registration:"Registration",published:"Published",scheduled:"Scheduled",live:"Live",running:"Live",completed:"Completed",finished:"Finished",cancelled:"Cancelled",unknown:"Status to be announced"}};
-Object.assign(i.ru,{active:"Текущие и ближайшие этапы",archive:"Архив",noActive:"Сейчас нет открытых или запланированных этапов.",noArchive:"Завершённых этапов пока нет.",checkin:"Подтверждение участия",groupsStage:"Групповой этап",final:"Финал",done:"Завершён",how:"Как участвовать",instructions:"Регистрация и подтверждение участия проходят в Discord. Здесь появятся опубликованные составы групп, время матчей и результаты.",signUp:"Регистрация в Discord",noPlayers:"Пока никто не зарегистрировался.",registered:"Зарегистрировались"});
-Object.assign(i.en,{active:"Current and upcoming stages",archive:"Archive",noActive:"No open or upcoming stages right now.",noArchive:"No completed stages yet.",checkin:"Check-in",groupsStage:"Group stage",final:"Final",done:"Completed",how:"How to participate",instructions:"Register and check in on Discord. Published groups, match times, and results appear here.",signUp:"Register on Discord",noPlayers:"Nobody has registered yet.",registered:"Registered"});
+const i={ru:{title:"Турниры",lede:"Составы групп, расписание матчей и результаты. Время указано в твоём часовом поясе.",loading:"Загружаем турниры…",empty:"Опубликованных турниров пока нет.",missing:"Этот этап не найден.",error:"Не удалось загрузить турниры. Попробуй обновить страницу.",stale:"Данные не обновлялись больше суток. Расписание могло измениться.",back:"Все турниры",discord:"Анонс в Discord",checked:"Подтвердили участие",date:"Время уточняется",players:"Игроки",groups:"Группы",group:"Группа",results:"Результаты",pending:"Пока нет опубликованных результатов.",nogroups:"Группы пока не опубликованы.",draft:"Подготовка",registration:"Регистрация",published:"Опубликован",scheduled:"Запланирован",live:"Идёт",running:"Идёт",completed:"Завершён",finished:"Завершён",cancelled:"Отменён",unknown:"Статус уточняется"},en:{title:"Tournaments",lede:"Groups, match schedules, and results. Times are shown in your local time zone.",loading:"Loading tournaments…",empty:"No tournaments have been published yet.",missing:"This stage wasn’t found.",error:"Couldn’t load tournaments. Try refreshing the page.",stale:"Data hasn’t been updated in over a day. The schedule may have changed.",back:"All tournaments",discord:"Announcement on Discord",checked:"Checked in",date:"Time to be announced",players:"Players",groups:"Groups",group:"Group",results:"Results",pending:"No results have been published yet.",nogroups:"Group assignments are not published yet.",draft:"In preparation",registration:"Registration",published:"Published",scheduled:"Scheduled",live:"Live",running:"Live",completed:"Completed",finished:"Finished",cancelled:"Cancelled",unknown:"Status to be announced"}};
+Object.assign(i.ru,{active:"Текущие и ближайшие этапы",archive:"Архив",noActive:"Сейчас нет открытых или запланированных этапов.",noArchive:"Завершённых этапов пока нет.",checkin:"Подтверждение участия",groupsStage:"Групповой этап",final:"Финал",done:"Завершён",signUp:"Регистрация в Discord",confirm:"Подтвердить участие в Discord",noPlayers:"Пока никто не зарегистрировался.",registered:"Зарегистрировались"});
+Object.assign(i.en,{active:"Current and upcoming stages",archive:"Archive",noActive:"No open or upcoming stages right now.",noArchive:"No completed stages yet.",checkin:"Check-in",groupsStage:"Group stage",final:"Final",done:"Completed",signUp:"Register on Discord",confirm:"Check in on Discord",noPlayers:"Nobody has registered yet.",registered:"Registered"});
 const q=new URLSearchParams(location.search), stage=q.get("stage"), view=document.getElementById("view"), status=document.getElementById("status");
 let lang=document.documentElement.lang==="en"?"en":"ru", data=null, state="loading";
 function el(t,s,c){const n=document.createElement(t);if(s!==undefined)n.textContent=s;if(c)n.className=c;return n}
@@ -50,22 +62,21 @@ function list(items,c){const n=el(c==="score"?"ol":"ul",undefined,c);for(const v
 const terminal=new Set(["done","completed","finished","cancelled"]);
 function phase(e,t){const key=e.phase==="groups"?"groupsStage":e.phase;return ["draft","registration","checkin","published","scheduled","groupsStage","final","live","running",...terminal].includes(key)?t[key]:t.unknown}
 function discord(e){return typeof e.announcement_url==="string"&&/^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(e.announcement_url)?e.announcement_url:null}
-function section(title){const node=el("section",undefined,"section");node.append(el("h2",title));return node}
-function summary(e,t,head,c){const box=el("article",undefined,c), count=Array.isArray(e.players)?e.players.length:0;box.append(el("p",phase(e,t),"tag"),el(head,e.title),el("p",date(e.starts,t),"muted"));if(!terminal.has(e.phase)||count)box.append(el("p",t.registered+": "+count+(Number.isInteger(e.checked_count)&&e.phase!=="registration"?" · "+t.checked+": "+e.checked_count:""),"muted"));if(typeof e.description==="string"&&e.description)box.append(el("p",e.description,"pre"));return box}
+function section(title, level="h2"){const node=el("section",undefined,"section");node.append(el(level,title,"section-heading"));return node}
+function summary(e,t,head,c){const box=el("article",undefined,c), count=Array.isArray(e.players)?e.players.length:0;box.append(el("p",phase(e,t),"tag"),...(head?[el(head,e.title)]:[]),el("p",date(e.starts,t),"muted"));if(!terminal.has(e.phase)||count)box.append(el("p",t.registered+": "+count+(Number.isInteger(e.checked_count)&&e.phase!=="registration"?" · "+t.checked+": "+e.checked_count:""),"muted"));if(typeof e.description==="string"&&e.description)box.append(el("p",e.description,"pre"));return box}
 const opened=new Map();
 function stageContent(e,t,detail=false){
  const frag=document.createDocumentFragment();
- const info=summary(e,t,"h2","intro stage-info");
- if(!detail){const duplicate=info.querySelector("h2"); if(duplicate)duplicate.remove()}
- if(discord(e))info.append(link(e.phase==="registration"?t.signUp:t.discord,discord(e),"cta discord"));
+ const info=summary(e,t,detail?"h2":null,"intro stage-info");
+ if(discord(e))info.append(link(e.phase==="registration"?t.signUp:e.phase==="checkin"?t.confirm:t.discord,discord(e),"cta discord"));
  frag.append(info);
- const roster=list(e.players,"chips"), people=section(t.players);
+ const roster=list(e.players,"chips"), people=section(t.players,detail?"h3":"h4");
  people.append(roster.children.length?roster:el("p",t.noPlayers,"muted"));frag.append(people);
- const schedule=section(t.groups+" / "+(lang==="ru"?"Расписание и результаты":"Schedule and results")), grid=el("div",undefined,"grid");
+ const schedule=section(t.groups+" / "+(lang==="ru"?"Расписание и результаты":"Schedule and results"),detail?"h3":"h4"), grid=el("div",undefined,"grid");
  for(const g of Array.isArray(e.groups)?e.groups:[]){
    if(!g||typeof g.code!=="string")continue;
    const box=el("article",undefined,"group"),results=list(g.results,"score");
-   box.append(el("h3",g.code==="FINAL"?t.final:t.group+" "+g.code),el("p",date(g.starts,t),"muted"),list(g.players,"chips"),el("h4",t.results),results.children.length?results:el("p",t.pending,"muted"));grid.append(box);
+   box.append(el(detail?"h4":"h5",g.code==="FINAL"?t.final:t.group+" "+g.code),el("p",date(g.starts,t),"muted"),list(g.players,"chips"),el("p",t.results,"results-label"),results.children.length?results:el("p",t.pending,"muted"));grid.append(box);
  }
  schedule.append(grid.children.length?grid:el("p",t.nogroups,"muted"));frag.append(schedule);return frag
 }
@@ -86,14 +97,12 @@ function render(){const t=i[lang];document.title=t.title+" · ARENA1";document.g
    relevant.forEach((e,j)=>{
      const details=el("details",undefined,"stage-tile");details.dataset.stage=e.id;details.open=opened.has(e.id)?opened.get(e.id):!past&&j===0;
      const heading=el("summary",undefined,"stage-toggle");
-     const label=el("span",undefined,"stage-label");label.append(el("span",phase(e,t),"tag"),el("strong",e.title),el("span",date(e.starts,t),"muted"));
+     const label=el("h3",undefined,"stage-label");label.append(el("span",phase(e,t),"tag"),el("strong",e.title),el("span",date(e.starts,t),"muted"));
      heading.append(label);
      const panel=el("div",undefined,"stage-panel");panel.append(stageContent(e,t));details.append(heading,panel);stack.append(details);
    });
    block.append(stack.children.length?stack:el("p",empty,"muted"));view.append(block)
  }
- const how=section(t.how), panel=el("div",undefined,"intro");
- panel.append(el("p",t.instructions,"header-note"),link("Discord ARENA1","https://discord.gg/fGrjNUSkx","cta discord"));how.append(panel);view.append(how)
 }
 window.addEventListener("arena1:language",e=>{if(e.detail!=="ru"&&e.detail!=="en")return;lang=e.detail;history.replaceState({}, "",url(stage===null?undefined:stage));render()});
 render();
