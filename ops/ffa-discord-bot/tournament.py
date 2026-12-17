@@ -35,6 +35,13 @@ def player_nickname(value):
     return name
 
 
+def announcement_fields(title_en, description_en):
+    title_en, description_en=(title_en or "").strip(),(description_en or "").strip()
+    require(bool(title_en)==bool(description_en) and len(title_en)<=80 and len(description_en)<=500,
+            "Для EN укажи оба поля: название до 80 и описание до 500 знаков.")
+    return dict(title_en=title_en,description_en=description_en)
+
+
 class Tournament:
     def __init__(self, filename, profiles=None):
         self.filename = filename
@@ -130,7 +137,11 @@ class Tournament:
             require(not s, "Турнир уже создан. Для следующего события нужен новый файл базы.")
             s.update(title=title.strip(), cap=cap, phase="registration", players={}, groups={}, observers={}, schedule={}, results={}, checkin_until=None)
 
-    def prepare_announcement(self, title, starts, description, channel):
+    def prepare_announcement(self, title, starts, description, channel, *, title_en="", description_en="", map_name=None):
+        extra=announcement_fields(title_en,description_en)
+        require(len((description or "").strip())+len(extra["description_en"])<=1000,
+                "Два описания вместе должны быть не длиннее 1000 знаков.")
+        require(map_name in (None,"almostlost"),"Карта не поддерживается в анонсах.")
         title, description = title.strip(), description.strip()
         require(1 <= len(title) <= 80 and 1 <= len(description) <= 800,
                 "Укажи название до 80 знаков и описание до 800 знаков.")
@@ -144,10 +155,13 @@ class Tournament:
                 s.update(cap=32, phase="registration", players={}, groups={}, observers={},
                          schedule={}, results={}, checkin_until=None)
             s.setdefault('public_slug',secrets.token_hex(8))
-            s.update(title=title,event_starts=starts,description=description,announcement_channel=channel)
+            s.update(title=title,event_starts=starts,description=description,announcement_channel=channel,**extra)
+            if map_name is not None:
+                s['map']=map_name
             return dict(s)
 
-    def edit_announcement(self,expected_message,title,starts,description):
+    def edit_announcement(self,expected_message,title,starts,description,*,title_en=None,description_en=None):
+        extra=announcement_fields(title_en,description_en) if title_en is not None or description_en is not None else {}
         title,description=title.strip(),description.strip()
         require(1 <= len(title) <= 80 and 1 <= len(description) <= 800,
                 "Укажи название до 80 знаков и описание до 800 знаков.")
@@ -158,7 +172,9 @@ class Tournament:
             require(starts>time.time(),"Дата турнира должна быть в будущем.")
             require(not s.get("checkin_until") or starts>=s["checkin_until"],
                     "Начало не может быть раньше дедлайна check-in.")
-            s.update(title=title,event_starts=starts,description=description)
+            require(len(description)+len(extra.get("description_en",s.get("description_en","")))<=1000,
+                    "Два описания вместе должны быть не длиннее 1000 знаков.")
+            s.update(title=title,event_starts=starts,description=description,**extra)
 
     def save_announcement(self, channel, message):
         with self.transaction() as s:
