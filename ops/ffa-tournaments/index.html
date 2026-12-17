@@ -5,9 +5,9 @@ main,.site-foot{width:min(1080px,calc(100% - 32px));margin:auto}.hero{border-bot
 
 /* Compact editorial cover and typography shared with the FFA landing. */
 .hero{padding:clamp(.85rem,2.6vw,2.4rem) 0 1.45rem}
-.tour-cover{position:relative;isolation:isolate;overflow:hidden;display:grid;align-items:center;min-height:clamp(180px,24vw,260px);border:0;border-radius:0;background:#151515;color:#fff}
-.tour-shot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 22%;z-index:-2}
-.tour-cover::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,#0c0c0c12 8%,#0c0c0c28 34%,#0c0c0cbb 62%,#0c0c0ce8 100%),linear-gradient(0deg,#0b0b0b80,transparent 36%)}
+.tour-cover{position:relative;isolation:isolate;overflow:hidden;display:grid;align-items:center;--tour-cover-h:clamp(180px,24vw,260px);min-height:var(--tour-cover-h);border:0;border-radius:0;background:#171717;color:#fff}
+.tour-shot{position:absolute;top:0;left:0;width:min(100%,calc(var(--tour-cover-h) * 3.1025));height:100%;object-fit:contain;object-position:left center;mask-image:linear-gradient(90deg,#000 0%,#000 64%,transparent 100%);z-index:-2}
+.tour-cover::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,transparent 39%,#15151529 55%,#15151555 100%)}
 .tour-title{width:min(60%,36rem);justify-self:end;padding:1.2rem clamp(1.3rem,4vw,3.8rem) 1.2rem 0;min-width:0}
 .tour-cover .eyebrow{color:#fff;text-shadow:0 1px 4px #101010;font:700 clamp(.68rem,1.5vw,.83rem)/1.4 ui-monospace,monospace;letter-spacing:.11em}
 .hero .tour-cover h1{color:#fff;font:900 clamp(2.25rem,6.8vw,5.45rem)/.99 Xolonium,Tektur,system-ui,sans-serif;letter-spacing:-.055em;text-transform:uppercase;overflow-wrap:normal}
@@ -17,10 +17,10 @@ main,.site-foot{width:min(1080px,calc(100% - 32px));margin:auto}.hero{border-bot
 .card{border-top:2px solid var(--a1-accent,#ff785f)}
 .cta{border-radius:.33rem}
 @media(max-width:620px){
-  .tour-cover{min-height:clamp(145px,45vw,220px);align-items:center}
-  .tour-cover::before{background:linear-gradient(90deg,#10101000 12%,#10101086 45%,#101010de 100%)}
-  .tour-shot{object-position:36% 22%}
-  .tour-title{width:63%;justify-self:end;padding:.6rem .65rem .6rem 0}
+  .tour-cover{--tour-cover-h:clamp(145px,43vw,200px);align-items:center}
+  .tour-cover::before{background:linear-gradient(90deg,transparent 36%,#1515154f 48%,#151515aa 100%)}
+  .tour-shot{object-position:left center}
+  .tour-title{width:56%;justify-self:end;padding:.6rem .6rem .6rem 0}
   .hero .tour-cover h1{font-size:clamp(1.85rem,8.5vw,3.8rem)}
 }
 
@@ -44,7 +44,7 @@ main,.site-foot{width:min(1080px,calc(100% - 32px));margin:auto}.hero{border-bot
 .stage-map-thumb{width:clamp(64px,17vw,156px);height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.24rem;flex:none;order:1}.stage-map-detail{display:block;width:min(100%,27rem);height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.35rem;margin:0 0 .85rem}.stage-toggle::after{order:2}.stage-label{flex:1}
 </style>
 <body data-arena-shell="tournaments"><main><section class="hero" aria-labelledby="heading">
-<div class="tour-cover"><img class="tour-shot" src="/assets/ffa-editorial/arena1-rift.webp" alt="" fetchpriority="high" decoding="async"><div class="tour-title"><p class="eyebrow">ARENA1 / QUAKE LIVE / FFA</p><h1 id="heading">Турниры</h1></div></div>
+<div class="tour-cover"><img class="tour-shot" src="/assets/ffa-editorial/arena1-podium.webp" alt="" fetchpriority="high" decoding="async"><div class="tour-title"><p class="eyebrow">ARENA1 / QUAKE LIVE / FFA</p><h1 id="heading">Турниры</h1></div></div>
 <p id="lede" class="muted tour-lede"></p></section><p id="status" class="status" role="status"></p><div id="view"></div><noscript>Включите JavaScript, чтобы увидеть расписание и результаты. Enable JavaScript to see the schedule and results.</noscript></main><footer class="site-foot"><span>ARENA1 · Quake Live</span><a href="https://discord.gg/fGrjNUSkx">Discord ARENA1</a></footer><script src="/assets/arena1-unified/masthead-v1.js?rev=865c50af"></script>
 <script>
 const i={ru:{title:"Турниры",lede:"Составы групп, расписание матчей и результаты. Время указано в твоём часовом поясе.",loading:"Загружаем турниры…",empty:"Опубликованных турниров пока нет.",missing:"Этот этап не найден.",error:"Не удалось загрузить турниры. Попробуй обновить страницу.",stale:"Данные не обновлялись больше суток. Расписание могло измениться.",back:"Все турниры",discord:"Анонс в Discord",checked:"Подтвердили участие",date:"Время уточняется",players:"Игроки",groups:"Группы",group:"Группа",results:"Результаты",pending:"Пока нет опубликованных результатов.",nogroups:"Группы пока не опубликованы.",draft:"Подготовка",registration:"Регистрация",published:"Опубликован",scheduled:"Запланирован",live:"Идёт",running:"Идёт",completed:"Завершён",finished:"Завершён",cancelled:"Отменён",unknown:"Статус уточняется"},en:{title:"Tournaments",lede:"Groups, match schedules, and results. Times are shown in your local time zone.",loading:"Loading tournaments…",empty:"No tournaments have been published yet.",missing:"This stage wasn’t found.",error:"Couldn’t load tournaments. Try refreshing the page.",stale:"Data hasn’t been updated in over a day. The schedule may have changed.",back:"All tournaments",discord:"Announcement on Discord",checked:"Checked in",date:"Time to be announced",players:"Players",groups:"Groups",group:"Group",results:"Results",pending:"No results have been published yet.",nogroups:"Group assignments are not published yet.",draft:"In preparation",registration:"Registration",published:"Published",scheduled:"Scheduled",live:"Live",running:"Live",completed:"Completed",finished:"Finished",cancelled:"Cancelled",unknown:"Status to be announced"}};
