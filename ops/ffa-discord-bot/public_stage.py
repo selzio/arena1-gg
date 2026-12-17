@@ -7,6 +7,14 @@ import tempfile
 import time
 
 SITE_URL="https://arena1.gg/tournaments/"
+MAP_SCREENSHOTS={"almostlost":"https://arena1.gg/assets/ffa-editorial/almost-lost.jpg"}
+# The already-published official Almost Lost stage predates explicit map metadata.
+LEGACY_STAGE_MAPS={"f14bce14771e82b7":"almostlost"}
+
+
+def stage_map(state):
+    selected=state.get("map",LEGACY_STAGE_MAPS.get(public_slug(state)) if state.get("announcement_message") else None)
+    return selected if isinstance(selected,str) and selected in MAP_SCREENSHOTS else None
 
 
 def public_slug(state):
@@ -29,11 +37,18 @@ def public_event(state,guild_id,channel_id):
             groups.append(dict(code=key,starts=state.get("schedule",{}).get(key),players=names(roster),
                                results=names(state.get("results",{}).get(key,{}).get("order",[]))))
     ordered=sorted(player_data,key=lambda uid:player_data[uid]["priority"])
-    return dict(id=public_slug(state),title=state["title"],description=state.get("description",""),
+    event=dict(id=public_slug(state),title=state["title"],description=state.get("description",""),
                 starts=state.get("event_starts"),phase=phase,
                 players=names(ordered) if phase!="cancelled" else [],
                 checked_count=sum(bool(p["checked"]) for p in player_data.values()) if phase!="cancelled" else 0,
                 groups=groups,announcement_url=f"https://discord.com/channels/{guild_id}/{channel_id}/{state['announcement_message']}")
+
+    if stage_map(state):
+        event["map"]=stage_map(state)
+    for key in ("title_en","description_en"):
+        if isinstance(state.get(key),str) and state[key]:
+            event[key]=state[key]
+    return event
 
 
 def write_public_feed(target,guild_id,stages):
