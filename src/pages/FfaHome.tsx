@@ -11,7 +11,7 @@ const copy = {
     lead: "Независимый чемпионат по Quake Live в режиме Free For All: до 32 игроков, групповой этап и финал.",
     gameLink: "Quake Live в Steam",
     discord: "В Discord",
-    shotCredit: "Almost Lost · Кадр карты из Quake Live",
+    shotCredit: "ARENA1 · Турнирная обложка",
     stats: "Параметры матча",
     metrics: [["Участники", "До 32"], ["Фраглимит", "55 фрагов"], ["Таймлимит", "15 минут"]],
     rules: "Как играем",
@@ -35,7 +35,7 @@ const copy = {
     lead: "An independent Quake Live Free For All championship for up to 32 players, with a group stage and a final.",
     gameLink: "Quake Live on Steam",
     discord: "Join Discord",
-    shotCredit: "Almost Lost · Quake Live map screenshot",
+    shotCredit: "ARENA1 · Tournament artwork",
     stats: "Match settings",
     metrics: [["Players", "Up to 32"], ["Frag limit", "55 frags"], ["Time limit", "15 minutes"]],
     rules: "Match rules",
@@ -68,7 +68,7 @@ export default function FfaHome() {
       <main className="ffa-wrap">
         <section className="ffa-hero" aria-labelledby="ffa-title">
           <figure className="ffa-cover">
-            <img className="ffa-cover-shot" src="/assets/ffa-editorial/almost-lost.jpg" alt="Almost Lost" width="1920" height="1080" fetchPriority="high" />
+            <img className="ffa-cover-shot" src="/assets/ffa-editorial/arena1-rift.webp" alt="" width="1760" height="839" fetchPriority="high" />
             <a className="ffa-game-badge" href="https://store.steampowered.com/app/282440/Quake_Live/" aria-label={t.gameLink}>
               <img src="/assets/branding/quake-live-logo.png" alt="Quake Live" width="512" height="128" />
             </a>
