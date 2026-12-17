@@ -97,7 +97,64 @@ class Rules(unittest.TestCase):
         player,admin=tree.get_commands(guild=guild)
         self.assertEqual(player.name,"ffa")
         self.assertEqual(admin.name,"ffa-admin")
-        self.assertEqual(len(player.commands),6)
+        self.assertEqual(len(player.commands),7)
         self.assertGreaterEqual(len(admin.commands),10)
+
+    def test_panels_permissions_and_schedule(self):
+        import asyncio
+        from types import SimpleNamespace as NS
+        from unittest.mock import AsyncMock, Mock
+        from bot import make_bot
+        self.registrations(10)
+        deadline=self.checked(10)
+        with patch("tournament.time.time",return_value=deadline):
+            self.db.draw("test-panels",[4,4])
+        state=self.db.read()
+        match=next(key for key,players in state["groups"].items() if "1" in players)
+        starts=deadline+3600
+        self.db.schedule_match(match,starts)
+        _,tree,guild=make_bot(121,0,self.db)
+        player,admin=tree.get_commands(guild=guild)
+
+        def interaction(user_id):
+            permissions=NS(manage_guild=False,administrator=False)
+            return NS(guild_id=121,guild=NS(owner_id=99),
+                      user=NS(id=user_id,guild_permissions=permissions,roles=[]),
+                      permissions=permissions,
+                      response=NS(is_done=Mock(return_value=False),send_message=AsyncMock(),send_modal=AsyncMock()))
+
+        async def verify():
+            with patch("bot.discord.Member",NS):
+                i=interaction(1)
+                await player.get_command("panel").callback(i)
+                kwargs=i.response.send_message.await_args.kwargs
+                self.assertTrue(kwargs["ephemeral"])
+                buttons={button.label:button for button in kwargs["view"].children}
+                self.assertEqual(set(buttons),{"Записаться","Подтвердить участие","Моя заявка","Группы и расписание"})
+                self.assertTrue(kwargs["view"].is_persistent())
+                await buttons["Моя заявка"].callback(i)
+                self.assertIn(f"Группа {match} · <t:{starts}:F>",i.response.send_message.await_args.args[0])
+                await buttons["Группы и расписание"].callback(i)
+                self.assertIn(f"<t:{starts}:F>",i.response.send_message.await_args.args[0])
+                self.assertTrue(i.response.send_message.await_args.kwargs["ephemeral"])
+                await buttons["Записаться"].callback(i)
+                self.assertEqual(i.response.send_modal.await_args.args[0].title,"Регистрация ARENA1 FFA")
+                with self.assertRaises(RuleError):
+                    await player.get_command("panel").callback(i,True)
+                with self.assertRaises(RuleError):
+                    await admin.get_command("panel").callback(i)
+                owner=interaction(99)
+                await admin.get_command("panel").callback(owner)
+                kwargs=owner.response.send_message.await_args.kwargs
+                self.assertTrue(kwargs["ephemeral"])
+                organizer_buttons={button.label:button for button in kwargs["view"].children}
+                await organizer_buttons["Открыть check-in"].callback(i)
+                self.assertIn("Только организатор",i.response.send_message.await_args.args[0])
+                await organizer_buttons["Открыть check-in"].callback(owner)
+                self.assertEqual(owner.response.send_modal.await_args.args[0].title,"Открыть check-in")
+                await player.get_command("panel").callback(owner,True)
+                self.assertFalse(owner.response.send_message.await_args.kwargs["ephemeral"])
+
+        asyncio.run(verify())
 
 if __name__=="__main__":unittest.main()
