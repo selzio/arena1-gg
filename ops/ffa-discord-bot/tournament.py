@@ -2,8 +2,10 @@
 import json, math, re, secrets, sqlite3, subprocess, time
 from contextlib import closing, contextmanager
 from pathlib import Path
+from public_stage import MAP_CATALOG
 
-RULES = "Almost Lost · FFA · 8 игроков + 8 наблюдателей · Ready всех игроков · 55 фрагов или 10 минут"
+RULES = "FFA · 8 игроков + 8 наблюдателей · Ready всех игроков · 55 фрагов или 15 минут"
+_KEEP_MAP = object()
 DRAW = Path(__file__).with_name("draw.cjs")
 STAGES = ("registration", "checkin", "groups", "final", "done", "cancelled")
 
@@ -141,7 +143,7 @@ class Tournament:
         extra=announcement_fields(title_en,description_en)
         require(len((description or "").strip())+len(extra["description_en"])<=1000,
                 "Два описания вместе должны быть не длиннее 1000 знаков.")
-        require(map_name in (None,"almostlost"),"Карта не поддерживается в анонсах.")
+        require(map_name is None or map_name in MAP_CATALOG,"Карта не поддерживается в анонсах.")
         title, description = title.strip(), description.strip()
         require(1 <= len(title) <= 80 and 1 <= len(description) <= 800,
                 "Укажи название до 80 знаков и описание до 800 знаков.")
@@ -156,11 +158,12 @@ class Tournament:
                          schedule={}, results={}, checkin_until=None)
             s.setdefault('public_slug',secrets.token_hex(8))
             s.update(title=title,event_starts=starts,description=description,announcement_channel=channel,**extra)
-            if map_name is not None:
-                s['map']=map_name
+            s["map"]=map_name
             return dict(s)
 
-    def edit_announcement(self,expected_message,title,starts,description,*,title_en=None,description_en=None):
+    def edit_announcement(self,expected_message,title,starts,description,*,title_en=None,description_en=None,map_name=_KEEP_MAP):
+        require(map_name is _KEEP_MAP or map_name is None or map_name in MAP_CATALOG,
+                "Карта не поддерживается в анонсах.")
         extra=announcement_fields(title_en,description_en) if title_en is not None or description_en is not None else {}
         title,description=title.strip(),description.strip()
         require(1 <= len(title) <= 80 and 1 <= len(description) <= 800,
@@ -175,6 +178,8 @@ class Tournament:
             require(len(description)+len(extra.get("description_en",s.get("description_en","")))<=1000,
                     "Два описания вместе должны быть не длиннее 1000 знаков.")
             s.update(title=title,event_starts=starts,description=description,**extra)
+            if map_name is not _KEEP_MAP:
+                s["map"]=map_name
 
     def save_announcement(self, channel, message):
         with self.transaction() as s:

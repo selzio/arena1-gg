@@ -228,6 +228,24 @@ class Rules(unittest.TestCase):
                 self.assertEqual(Tournament(self.path).read()["phase"],"checkin")
         asyncio.run(verify())
 
+    def test_announcement_map_allowlist_and_clear(self):
+        from public_stage import MAP_NAMES,MAP_SCREENSHOTS,public_event,stage_map
+        starts=int(time.time())+8400
+        self.assertEqual(list(MAP_NAMES.values()),["Almost Lost","Campgrounds","Asylum","Blood Run"])
+        self.assertEqual(MAP_SCREENSHOTS["bloodrun"],"https://arena1.gg/assets/ffa-editorial/blood-run.jpg")
+        with self.assertRaises(RuleError):
+            self.db.prepare_announcement("Example",starts,"Synthetic",456,map_name="random")
+        self.db.prepare_announcement("Example",starts,"Synthetic",456,map_name="bloodrun")
+        self.db.save_announcement(456,777)
+        with self.assertRaises(RuleError):
+            self.db.edit_announcement(777,"Example",starts,"Synthetic",map_name="random")
+        self.db.edit_announcement(777,"Example",starts,"Keep")
+        self.assertEqual(public_event(self.db.read(),121,456)["map"],"bloodrun")
+        self.db.edit_announcement(777,"Example",starts,"Clear",map_name=None)
+        self.assertIsNone(public_event(self.db.read(),121,456)["map"])
+        self.assertEqual(stage_map(dict(public_slug="f14bce14771e82b7",announcement_message=777)),"almostlost")
+        self.assertIsNone(stage_map(dict(public_slug="f14bce14771e82b7",announcement_message=777,map=None)))
+
     def test_profile_nickname_survives_and_updates_archived_results(self):
         self.registrations(2)
         deadline=self.checked(2)
@@ -341,7 +359,13 @@ class Rules(unittest.TestCase):
                 with self.assertRaises(RuleError):
                     await admin.get_command("open").callback(old)
                 await admin.get_command("open").callback(new)
+                picker=new.response.send_message.await_args.kwargs["view"].children[0]
+                self.assertTrue(new.response.send_message.await_args.kwargs["ephemeral"])
+                self.assertEqual([v.value for v in picker.options],["almostlost","campgrounds","asylum","bloodrun","none"])
+                picker._values=["asylum"]
+                await picker.callback(new)
                 new.response.send_modal.assert_awaited_once()
+                self.assertEqual(new.response.send_modal.await_args.args[0].title,"Анонс ARENA1 · Asylum")
                 await player.get_command("status").callback(new)
                 self.assertIn("Заявки игрока нет",new.response.send_message.await_args.args[0])
                 await player.get_command("status").callback(old)
@@ -416,6 +440,9 @@ class Rules(unittest.TestCase):
                 selected=selection["view"]
                 buttons={getattr(x,"label",None):x for x in selected.children}
                 await buttons["Править анонс"].callback(i)
+                map_select=i.response.send_message.await_args.kwargs["view"].children[0]
+                map_select._values=["campgrounds"]
+                await map_select.callback(i)
                 form=i.response.send_modal.await_args.args[0]
                 self.assertEqual(form.description_field.default,"Old alternate description")
                 form.name_field._value="Alternate"
@@ -425,6 +452,12 @@ class Rules(unittest.TestCase):
                 form.description_en._value="English details"
                 await form.on_submit(i)
                 self.assertEqual(alternate.read()["description"],"Edited alternate description")
+                self.assertEqual(alternate.read()["map"],"campgrounds")
+                self.assertIn("**Map / Карта:** Campgrounds",alternate_post.edit.await_args.kwargs["content"])
+                self.assertEqual(alternate_post.edit.await_args.kwargs["embed"].image.url,
+                                 "https://arena1.gg/assets/ffa-editorial/campgrounds.jpg")
+                from public_stage import public_event
+                self.assertEqual(public_event(alternate.read(),121,222)["map"],"campgrounds")
                 self.assertEqual(self.db.read()["description"],"Main description")
                 self.assertEqual(channel.get_partial_message.call_args.args,(888,))
                 channel.send.assert_not_called()

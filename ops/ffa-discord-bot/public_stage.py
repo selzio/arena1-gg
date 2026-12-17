@@ -7,7 +7,14 @@ import tempfile
 import time
 
 SITE_URL="https://arena1.gg/tournaments/"
-MAP_SCREENSHOTS={"almostlost":"https://arena1.gg/assets/ffa-editorial/almost-lost.jpg"}
+MAP_CATALOG={
+    "almostlost":("Almost Lost","almost-lost.jpg"),
+    "campgrounds":("Campgrounds","campgrounds.jpg"),
+    "asylum":("Asylum","asylum.jpg"),
+    "bloodrun":("Blood Run","blood-run.jpg"),
+}
+MAP_NAMES={key:name for key,(name,_) in MAP_CATALOG.items()}
+MAP_SCREENSHOTS={key:f"https://arena1.gg/assets/ffa-editorial/{image}" for key,(_,image) in MAP_CATALOG.items()}
 # The already-published official Almost Lost stage predates explicit map metadata.
 LEGACY_STAGE_MAPS={"f14bce14771e82b7":"almostlost"}
 
@@ -43,8 +50,10 @@ def public_event(state,guild_id,channel_id):
                 checked_count=sum(bool(p["checked"]) for p in player_data.values()) if phase!="cancelled" else 0,
                 groups=groups,announcement_url=f"https://discord.com/channels/{guild_id}/{channel_id}/{state['announcement_message']}")
 
-    if stage_map(state):
-        event["map"]=stage_map(state)
+    if selected_map:=stage_map(state):
+        event["map"]=selected_map
+    elif "map" in state and state["map"] is None:
+        event["map"]=None
     for key in ("title_en","description_en"):
         if isinstance(state.get(key),str) and state[key]:
             event[key]=state[key]

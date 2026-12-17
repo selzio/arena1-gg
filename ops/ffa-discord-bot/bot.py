@@ -10,7 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 from tournament import RULES, RuleError, Tournament, require, steam_id, utc_text
-from public_stage import MAP_SCREENSHOTS, SITE_URL, public_slug, stage_map, write_public_feed
+from public_stage import MAP_NAMES, MAP_SCREENSHOTS, SITE_URL, public_slug, stage_map, write_public_feed
 
 log = logging.getLogger("arena1")
 BASE = Path(__file__).resolve().parent
@@ -279,17 +279,20 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         await reply(i,f"{mode}\nАдрес: \u0060{addr}\u0060\nПароль: \u0060{secret}\u0060\nНе пересылай и не показывай в эфире.")
 
     @admin.command(name="open",description="Заполнить форму и опубликовать анонс этапа в этом канале")
-    @app_commands.describe(map_name="Карта этапа (по умолчанию — карта официального FFA)")
-    @app_commands.choices(map_name=[app_commands.Choice(name="Almost Lost",value="almostlost"),
-                                    app_commands.Choice(name="Без карты / No map",value="none")])
+    @app_commands.describe(map_name="Карта этапа. Оставь пустым, чтобы открыть список.")
+    @app_commands.choices(map_name=[app_commands.Choice(name=name,value=key) for key,name in MAP_NAMES.items()]
+                                  + [app_commands.Choice(name="Без карты / No map",value="none")])
     async def open_event(i:discord.Interaction,map_name:str|None=None):
         organizer(i)
         s=event_db(i).read()
         require(not s or (s.get("phase")=="registration" and not s.get("announcement_message")),
                 "У этого этапа уже есть анонс или регистрация завершена.")
         channel_id=event_channel(i)
-        chosen=map_name or ("almostlost" if channel_id in public_channels else None)
-        await i.response.send_modal(AnnouncementForm(channel_id,map_name=chosen if chosen in MAP_SCREENSHOTS else None))
+        if map_name is None:
+            await choose_announcement_map(i,channel_id,s)
+            return
+        require(map_name=="none" or map_name in MAP_NAMES,"Карта не поддерживается в анонсах.")
+        await i.response.send_modal(AnnouncementForm(channel_id,map_name=map_name if map_name in MAP_NAMES else None))
 
     @admin.command(name="announce-refresh",description="Обновить опубликованный анонс этапа, не создавая новый")
     async def refresh_event_announcement(i:discord.Interaction):
@@ -494,6 +497,31 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             log.error("Discord panel action failed (%s)",type(e).__name__)
             await reply(i,"Не удалось выполнить действие. Попробуй команду или обратись к организатору.")
 
+    class AnnouncementMapSelect(discord.ui.Select):
+        def __init__(self,channel_id,state,editing):
+            keep=stage_map(state)
+            self.channel_id,self.snapshot,self.editing=channel_id,stage_snapshot(state),editing
+            options=[discord.SelectOption(label=name,value=key,
+                       description="Текущая карта" if key==keep else None) for key,name in MAP_NAMES.items()]
+            options.append(discord.SelectOption(label="Без карты / No map",value="none"))
+            super().__init__(placeholder="Карта этапа / Stage map", options=options)
+
+        async def callback(self,i):
+            async def show(j):
+                organizer(j)
+                current=event_db(j).read()
+                require(stage_snapshot(current)==self.snapshot,"Этап изменился. Открой панель заново.")
+                chosen=self.values[0]
+                require(chosen=="none" or chosen in MAP_NAMES,"Карта не поддерживается в анонсах.")
+                await j.response.send_modal(AnnouncementForm(self.channel_id,
+                    existing=current if self.editing else None,map_name=chosen if chosen in MAP_NAMES else None))
+            await button_action(i,in_stage,self.channel_id,show)
+
+    async def choose_announcement_map(i,channel_id,state,editing=False):
+        view=discord.ui.View(timeout=600)
+        view.add_item(AnnouncementMapSelect(channel_id,state,editing))
+        await i.response.send_message("Выбери карту для анонса. После выбора откроется форма.",view=view,ephemeral=True)
+
     class AnnouncementForm(discord.ui.Modal,title="Анонс этапа ARENA1 · EN / RU"):
         title_en=discord.ui.TextInput(label="EN · Stage title",max_length=80)
         description_en=discord.ui.TextInput(label="EN · Description",style=discord.TextStyle.paragraph,max_length=500)
@@ -504,8 +532,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         def __init__(self,channel_id,existing=None,map_name=None):
             super().__init__()
             self.channel_id,self.existing,self.map_name=channel_id,existing,map_name
+            map_title=MAP_NAMES.get(map_name,"Без карты")
+            self.title=f"{'Правка' if existing else 'Анонс'} ARENA1 · {map_title}"
             if existing:
-                self.title="Правка анонса ARENA1 · EN / RU"
                 self.name_field.default=existing["title"]
                 self.starts_field.default=datetime.fromtimestamp(existing["event_starts"],timezone.utc).strftime("%Y-%m-%d %H:%M")
                 self.description_field.max_length=max(500,min(800,len(existing["description"])))
@@ -517,7 +546,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             args=(self.name_field.value,self.starts_field.value,self.description_field.value,
                   self.title_en.value,self.description_en.value)
             if self.existing:
-                await button_action(i,in_stage,self.channel_id,edit_event_announcement,self.existing["announcement_message"],*args)
+                await button_action(i,in_stage,self.channel_id,edit_event_announcement,self.existing["announcement_message"],*args,self.map_name)
             else:
                 await button_action(i,in_stage,self.channel_id,publish_announcement,*args,self.map_name)
 
@@ -644,8 +673,8 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         text+=f"\n**Starts / Начало:** <t:{s['event_starts']}:F>"
         if phase=="checkin" and s.get("checkin_until"):
             text+=f"\n**Check-in closes / Подтверждение до:** <t:{s['checkin_until']}:F>"
-        if stage_map(s):
-            text+="\n**Map / Карта:** Almost Lost"
+        if name:=MAP_NAMES.get(stage_map(s)):
+            text+=f"\n**Map / Карта:** {name}"
         if public_file and s["announcement_channel"] in public_channels:
             text+=f"\n\n[Players & schedule / Участники и расписание]({SITE_URL}?stage={public_slug(s)})"
             if phase=="registration":
@@ -703,12 +732,12 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             stage.save_announcement(channel.id,post.id)
         await reply(i,f"Анонс опубликован: {post.jump_url}. Регистрация открыта.")
 
-    async def edit_event_announcement(i,message,title,starts_utc,description,title_en,description_en):
+    async def edit_event_announcement(i,message,title,starts_utc,description,title_en,description_en,map_name):
         organizer(i)
         stage=event_db(i)
         starts=utc_text(starts_utc.strip())
         await i.response.defer(ephemeral=True)
-        stage.edit_announcement(message,title,starts,description,title_en=title_en,description_en=description_en)
+        stage.edit_announcement(message,title,starts,description,title_en=title_en,description_en=description_en,map_name=map_name)
         warning=await refresh_announcement(stage)
         await reply(i,warning or "Анонс обновлён в том же сообщении. Заявки сохранены.")
 
@@ -871,7 +900,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
                 state=event_db(j).read()
                 require(state.get("phase") in ("registration","checkin") and state.get("announcement_message"),
                         "Нет анонса, который можно редактировать на этом этапе.")
-                await j.response.send_modal(AnnouncementForm(self.channel_id,existing=state))
+                await choose_announcement_map(j,self.channel_id,state,editing=True)
             await self.operate(i,form)
 
         @discord.ui.button(label="Обновить пост",style=discord.ButtonStyle.secondary,row=1)
