@@ -8,9 +8,8 @@ const copy = {
   ru: {
     title: "ARENA1 FFA · Чемпионат по Quake Live",
     eyebrow: "Чемпионат по Quake Live · Free For All",
-    lead: "ARENA1 FFA пройдёт на Almost Lost. Чемпионат по Quake Live в режиме Free For All: до 32 игроков, групповой этап и финал. Хочешь сыграть, стримить или смотреть? Присоединяйся к ARENA1 в Discord уже сейчас.",
+    lead: "Независимый чемпионат по Quake Live в режиме Free For All: до 32 игроков, групповой этап и финал.",
     gameLink: "Quake Live в Steam",
-    status: "Дату и старт регистрации объявим в Discord.",
     discord: "В Discord",
     shotCredit: "Almost Lost · Кадр карты из Quake Live",
     stats: "Параметры матча",
@@ -33,9 +32,8 @@ const copy = {
   en: {
     title: "ARENA1 FFA · Quake Live Championship",
     eyebrow: "Quake Live · Free For All Championship",
-    lead: "ARENA1 FFA will take place on Almost Lost. The Quake Live Free For All championship will feature up to 32 players, a group stage and a final. Want to play, stream or watch? Join the ARENA1 Discord now.",
+    lead: "An independent Quake Live Free For All championship for up to 32 players, with a group stage and a final.",
     gameLink: "Quake Live on Steam",
-    status: "We’ll announce the date and registration opening on Discord.",
     discord: "Join Discord",
     shotCredit: "Almost Lost · Quake Live map screenshot",
     stats: "Match settings",
@@ -84,10 +82,6 @@ export default function FfaHome() {
           </figure>
           <div className="ffa-hero-details">
             <p className="ffa-lead">{t.lead}</p>
-            <div className="ffa-actions">
-              <a className="ffa-cta ffa-cta-secondary" href={communityDiscord}>{t.discord}</a>
-            </div>
-            <p className="ffa-status">{t.status}</p>
           </div>
         </section>
         <dl className="ffa-stats" aria-label={t.stats}>
