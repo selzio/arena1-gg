@@ -42,6 +42,9 @@ main,.site-foot{width:min(1080px,calc(100% - 32px));margin:auto}.hero{border-bot
 .results-label{font-weight:700}
 @media(max-width:380px){.hero .tour-cover h1{font-size:clamp(1.32rem,6.2vw,1.72rem)}}
 .stage-map-thumb{width:clamp(64px,17vw,156px);height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.24rem;flex:none;order:1}.stage-map-detail{display:block;width:min(100%,27rem);height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.35rem;margin:0 0 .85rem}.stage-toggle::after{order:2}.stage-label{flex:1}
+/* Fit the longer English label to its measured title column. */
+.tour-title{container-type:inline-size}
+html:lang(en) .hero .tour-cover h1{font-size:clamp(.9rem,4.2vw,3.4rem);font-size:min(4.4rem,11cqi);white-space:nowrap}
 </style>
 <body data-arena-shell="tournaments"><main><section class="hero" aria-labelledby="heading">
 <div class="tour-cover"><img class="tour-shot" src="/assets/ffa-editorial/arena1-podium-cast.webp" alt="" fetchpriority="high" decoding="async"><div class="tour-title"><p class="eyebrow">ARENA1 / QUAKE LIVE / FFA</p><h1 id="heading">Турниры</h1></div></div>
