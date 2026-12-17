@@ -43,6 +43,7 @@ main,.site-foot{width:min(1080px,calc(100% - 32px));margin:auto}.hero{border-bot
 .group :is(h4,h5){font:750 1.04rem/1.3 Xolonium,system-ui,sans-serif;margin:0 0 .35rem}
 .results-label{font-weight:700}
 @media(max-width:380px){.hero .tour-cover h1{font-size:clamp(1.76rem,10vw,2.35rem)}}
+.stage-map-thumb{width:clamp(64px,17vw,156px);height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.24rem;flex:none;order:1}.stage-map-detail{display:block;width:min(100%,27rem);height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:.35rem;margin:0 0 .85rem}.stage-toggle::after{order:2}.stage-label{flex:1}
 </style>
 <body data-arena-shell="tournaments"><main><section class="hero" aria-labelledby="heading">
 <div class="tour-cover"><img class="tour-shot" src="/assets/ffa-editorial/almost-lost.jpg" alt="" fetchpriority="high" decoding="async"><div class="tour-title"><p class="eyebrow">ARENA1 / QUAKE LIVE / FFA</p><h1 id="heading">Турниры</h1></div><span class="tour-map">ALMOST LOST / QUAKE LIVE</span></div>
@@ -64,11 +65,31 @@ function phase(e,t){const key=e.phase==="groups"?"groupsStage":e.phase;return ["
 function discord(e){return typeof e.announcement_url==="string"&&/^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(e.announcement_url)?e.announcement_url:null}
 function section(title, level="h2"){const node=el("section",undefined,"section");node.append(el(level,title,"section-heading"));return node}
 function summary(e,t,head,c){const box=el("article",undefined,c), count=Array.isArray(e.players)?e.players.length:0;box.append(el("p",phase(e,t),"tag"),...(head?[el(head,e.title)]:[]),el("p",date(e.starts,t),"muted"));if(!terminal.has(e.phase)||count)box.append(el("p",t.registered+": "+count+(Number.isInteger(e.checked_count)&&e.phase!=="registration"?" · "+t.checked+": "+e.checked_count:""),"muted"));if(typeof e.description==="string"&&e.description)box.append(el("p",e.description,"pre"));return box}
+
+// Only assign verified game screenshots. Existing official second FFA stage has a fixed Almost Lost map.
+function stageMapImage(stage, lang, className) {
+  const explicit = [stage.map, stage.map_name].find(value => typeof value === "string" && value.trim());
+  const key = explicit ? explicit.toLowerCase().trim().replace(/[\s_-]+/g, "") :
+    stage.id === "f14bce14771e82b7" ? "almostlost" : "";
+  if (key !== "almostlost") return null;
+  const image = document.createElement("img");
+  image.className = className;
+  image.alt = lang === "ru" ? "Скриншот карты Almost Lost" : "Screenshot of the Almost Lost map";
+  image.width = 320;
+  image.height = 180;
+  image.loading = "lazy";
+  image.decoding = "async";
+  image.addEventListener("error", () => image.remove(), {once:true});
+  image.src = "/assets/ffa-editorial/almost-lost.jpg";
+  return image;
+}
+
 const opened=new Map();
 function stageContent(e,t,detail=false){
  const frag=document.createDocumentFragment();
  const info=summary(e,t,detail?"h2":null,"intro stage-info");
  if(discord(e))info.append(link(e.phase==="registration"?t.signUp:e.phase==="checkin"?t.confirm:t.discord,discord(e),"cta discord"));
+ if(detail){const shot=stageMapImage(e,lang,"stage-map-detail");if(shot)info.prepend(shot)}
  frag.append(info);
  const roster=list(e.players,"chips"), people=section(t.players,detail?"h3":"h4");
  people.append(roster.children.length?roster:el("p",t.noPlayers,"muted"));frag.append(people);
@@ -98,7 +119,7 @@ function render(){const t=i[lang];document.title=t.title+" · ARENA1";document.g
      const details=el("details",undefined,"stage-tile");details.dataset.stage=e.id;details.open=opened.has(e.id)?opened.get(e.id):!past&&j===0;
      const heading=el("summary",undefined,"stage-toggle");
      const label=el("h3",undefined,"stage-label");label.append(el("span",phase(e,t),"tag"),el("strong",e.title),el("span",date(e.starts,t),"muted"));
-     heading.append(label);
+     heading.append(label);const shot=stageMapImage(e,lang,"stage-map-thumb");if(shot)heading.append(shot);
      const panel=el("div",undefined,"stage-panel");panel.append(stageContent(e,t));details.append(heading,panel);stack.append(details);
    });
    block.append(stack.children.length?stack:el("p",empty,"muted"));view.append(block)
