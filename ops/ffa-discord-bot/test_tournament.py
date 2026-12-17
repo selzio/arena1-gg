@@ -368,4 +368,60 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.db.archive_by_number(n2)["results"],done["results"])
         self.assertEqual(self.db.archive_by_number(n2)["winner"],done["winner"])
 
+    def test_organizer_panel_selects_stage_and_requires_explicit_cancellation(self):
+        import asyncio
+        from types import SimpleNamespace as NS
+        from unittest.mock import AsyncMock, Mock
+        from bot import make_bot
+        starts=int(time.time())+8400
+        self.db.prepare_announcement("Main",starts,"Main description",456)
+        self.db.save_announcement(456,777)
+        alternate=Tournament(self.path.with_name("stage-222.sqlite3"),self.db.profiles)
+        alternate.prepare_announcement("Alternate",starts,"Old alternate description",222)
+        alternate.save_announcement(222,888)
+        client,tree,guild=make_bot(121,0,self.db,{222:alternate})
+        _,admin=tree.get_commands(guild=guild)
+        alternate_post=NS(edit=AsyncMock())
+        channel=NS(id=222,name="tournaments",get_partial_message=Mock(return_value=alternate_post),send=AsyncMock())
+        permissions=NS(manage_guild=False,administrator=False)
+        i=NS(guild_id=121,guild=NS(owner_id=99),channel_id=456,
+             user=NS(id=99,guild_permissions=permissions,roles=[]),permissions=permissions,
+             response=NS(is_done=Mock(return_value=False),defer=AsyncMock(),send_modal=AsyncMock(),
+                         send_message=AsyncMock(),edit_message=AsyncMock()))
+        async def verify():
+            with patch("bot.discord.Member",NS),patch.object(client,"get_channel",return_value=channel):
+                await admin.get_command("panel").callback(i)
+                panel=i.response.send_message.await_args.kwargs["view"]
+                self.assertTrue(i.response.send_message.await_args.kwargs["ephemeral"])
+                select=next(x for x in panel.children if hasattr(x,"options"))
+                select._values=["222"]
+                await select.callback(i)
+                selection=i.response.edit_message.await_args.kwargs
+                self.assertIn("Alternate",selection["content"])
+                selected=selection["view"]
+                buttons={getattr(x,"label",None):x for x in selected.children}
+                await buttons["Править анонс"].callback(i)
+                form=i.response.send_modal.await_args.args[0]
+                self.assertEqual(form.description_field.default,"Old alternate description")
+                form.name_field._value="Alternate"
+                form.starts_field._value=form.starts_field.default
+                form.description_field._value="Edited alternate description"
+                await form.on_submit(i)
+                self.assertEqual(alternate.read()["description"],"Edited alternate description")
+                self.assertEqual(self.db.read()["description"],"Main description")
+                self.assertEqual(channel.get_partial_message.call_args.args,(888,))
+                channel.send.assert_not_called()
+                # Reload selection after an edit changed the stored timestamp precision.
+                await select.callback(i)
+                selected=i.response.edit_message.await_args.kwargs["view"]
+                buttons={getattr(x,"label",None):x for x in selected.children}
+                await buttons["Отменить этап"].callback(i)
+                self.assertEqual(alternate.read()["phase"],"registration")
+                confirm=i.response.send_message.await_args.kwargs["view"]
+                await confirm.children[0].callback(i)
+                self.assertEqual(alternate.read()["phase"],"cancelled")
+                self.assertEqual(self.db.read()["phase"],"registration")
+                channel.send.assert_not_called()
+        asyncio.run(verify())
+
 if __name__=="__main__":unittest.main()

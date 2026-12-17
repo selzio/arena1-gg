@@ -141,6 +141,19 @@ class Tournament:
             s.update(title=title,event_starts=starts,description=description,announcement_channel=channel)
             return dict(s)
 
+    def edit_announcement(self,expected_message,title,starts,description):
+        title,description=title.strip(),description.strip()
+        require(1 <= len(title) <= 80 and 1 <= len(description) <= 800,
+                "Укажи название до 80 знаков и описание до 800 знаков.")
+        with self.transaction() as s:
+            require(s.get("announcement_message")==expected_message and expected_message,
+                    "Анонс уже изменился. Открой панель заново.")
+            require(s.get("phase") in ("registration","checkin"),"Анонс редактируется до жеребьёвки.")
+            require(starts>time.time(),"Дата турнира должна быть в будущем.")
+            require(not s.get("checkin_until") or starts>=s["checkin_until"],
+                    "Начало не может быть раньше дедлайна check-in.")
+            s.update(title=title,event_starts=starts,description=description)
+
     def save_announcement(self, channel, message):
         with self.transaction() as s:
             require(s.get("announcement_channel")==channel and not s.get("announcement_message"),

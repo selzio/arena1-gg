@@ -1,6 +1,8 @@
 """Guild-scoped ARENA1 bot. No privileged Discord intents and no unsolicited posts."""
 import asyncio, json, logging, os, re, time
 from pathlib import Path
+from contextvars import ContextVar
+from datetime import datetime, timezone
 from urllib.parse import urljoin, urlsplit
 
 import aiohttp
@@ -97,8 +99,20 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
     announcement_lock=asyncio.Lock()
     channel_databases=channel_databases or {}
 
+    stage_selection=ContextVar("arena1_stage_channel",default=None)
+
+    def event_channel(i):
+        return stage_selection.get() or getattr(i,"channel_id",None)
+
     def event_db(i):
-        return channel_databases.get(getattr(i,"channel_id",None),db)
+        return channel_databases.get(event_channel(i),db)
+
+    async def in_stage(i,channel_id,callback,*args):
+        token=stage_selection.set(channel_id)
+        try:
+            return await callback(i,*args)
+        finally:
+            stage_selection.reset(token)
 
     def access_key(i,match):
         return str(event_db(i).filename),match
@@ -232,7 +246,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
         s=event_db(i).read()
         require(not s or (s.get("phase")=="registration" and not s.get("announcement_message")),
                 "У этого этапа уже есть анонс или регистрация завершена.")
-        await i.response.send_modal(AnnouncementForm())
+        await i.response.send_modal(AnnouncementForm(event_channel(i)))
 
     @admin.command(name="announce-refresh",description="Обновить опубликованный анонс этапа, не создавая новый")
     async def refresh_event_announcement(i:discord.Interaction):
@@ -437,13 +451,26 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
             log.error("Discord panel action failed (%s)",type(e).__name__)
             await reply(i,"Не удалось выполнить действие. Попробуй команду или обратись к организатору.")
 
-    class AnnouncementForm(discord.ui.Modal,title="Опубликовать в этом канале"):
+    class AnnouncementForm(discord.ui.Modal,title="Анонс этапа ARENA1"):
         name_field=discord.ui.TextInput(label="Название этапа",max_length=80)
         starts_field=discord.ui.TextInput(label="Дата и время в UTC: YYYY-MM-DD HH:MM",max_length=16)
         description_field=discord.ui.TextInput(label="Описание",style=discord.TextStyle.paragraph,max_length=800)
 
+        def __init__(self,channel_id,existing=None):
+            super().__init__()
+            self.channel_id,self.existing=channel_id,existing
+            if existing:
+                self.title="Редактировать анонс ARENA1"
+                self.name_field.default=existing["title"]
+                self.starts_field.default=datetime.fromtimestamp(existing["event_starts"],timezone.utc).strftime("%Y-%m-%d %H:%M")
+                self.description_field.default=existing["description"]
+
         async def on_submit(self,i):
-            await button_action(i,publish_announcement,self.name_field.value,self.starts_field.value,self.description_field.value)
+            args=(self.name_field.value,self.starts_field.value,self.description_field.value)
+            if self.existing:
+                await button_action(i,in_stage,self.channel_id,edit_event_announcement,self.existing["announcement_message"],*args)
+            else:
+                await button_action(i,in_stage,self.channel_id,publish_announcement,*args)
 
     class RegistrationForm(discord.ui.Modal,title="Регистрация ARENA1 FFA"):
         steam=discord.ui.TextInput(label="Ссылка Steam или SteamID64",max_length=150,
@@ -486,15 +513,23 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
     class CheckinForm(discord.ui.Modal,title="Открыть check-in"):
         deadline=discord.ui.TextInput(label="Дедлайн UTC: YYYY-MM-DD HH:MM",max_length=30)
 
+        def __init__(self,channel_id):
+            super().__init__()
+            self.channel_id=channel_id
+
         async def on_submit(self,i):
-            await button_action(i,start_checkin.callback,self.deadline.value)
+            await button_action(i,in_stage,self.channel_id,start_checkin.callback,self.deadline.value)
 
     class DrawForm(discord.ui.Modal,title="Провести жеребьёвку"):
         seed=discord.ui.TextInput(label="Код жеребьёвки",max_length=64)
         quotas=discord.ui.TextInput(label="Квоты финала (например 4,4)",required=False,max_length=20)
 
+        def __init__(self,channel_id):
+            super().__init__()
+            self.channel_id=channel_id
+
         async def on_submit(self,i):
-            await button_action(i,draw.callback,self.seed.value,self.quotas.value)
+            await button_action(i,in_stage,self.channel_id,draw.callback,self.seed.value,self.quotas.value)
 
     async def show_form(i,form,admin_only):
         if admin_only:
@@ -559,10 +594,16 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
     async def publish_announcement(i,title,starts_utc,description):
         organizer(i)
         channel=i.channel
-        require(channel is not None and callable(getattr(channel,"send",None)),
-                "Открой форму в текстовом канале для анонса.")
+        destination=event_channel(i)
         starts=utc_text(starts_utc.strip())
         await i.response.defer(ephemeral=True)
+        if destination and getattr(channel,"id",None)!=destination:
+            try:
+                channel=client.get_channel(destination) or await client.fetch_channel(destination)
+            except discord.HTTPException:
+                channel=None
+        require(channel is not None and callable(getattr(channel,"send",None)),
+                "Не удалось открыть выбранный текстовый канал для анонса.")
         async with announcement_lock:
             stage=event_db(i)
             s=stage.prepare_announcement(title,starts,description,channel.id)
@@ -575,6 +616,15 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
                 await reply(i,"Discord не подтвердил отправку. Проверь канал перед повтором /ffa-admin open.");return
             stage.save_announcement(channel.id,post.id)
         await reply(i,f"Анонс опубликован: {post.jump_url}. Регистрация открыта.")
+
+    async def edit_event_announcement(i,message,title,starts_utc,description):
+        organizer(i)
+        stage=event_db(i)
+        starts=utc_text(starts_utc.strip())
+        await i.response.defer(ephemeral=True)
+        stage.edit_announcement(message,title,starts,description)
+        warning=await refresh_announcement(stage)
+        await reply(i,warning or "Анонс обновлён в том же сообщении. Заявки сохранены.")
 
     async def refresh_announcement(stage,allow_missing=False):
         async with announcement_lock:
@@ -622,21 +672,163 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
         if chunk:
             await reply(i,chunk)
 
+    phase_labels={
+        "registration":"регистрация открыта","checkin":"check-in","groups":"группы",
+        "final":"финал","done":"завершён","cancelled":"отменён",
+    }
+
+    def panel_channels(current):
+        ids=list(channel_databases)
+        primary=db.read().get("announcement_channel")
+        for cid in (primary,current):
+            if cid and cid not in ids:
+                ids.append(cid)
+        return ids[:25]
+
+    def stage_snapshot(state):
+        return tuple(state.get(k) for k in ("announcement_message","event_starts","phase","title"))
+
+    def organizer_panel_text(i,channel_id):
+        state=channel_databases.get(channel_id,db).read()
+        channel=f"<#{channel_id}>" if channel_id else "этот канал"
+        lines=[f"**Управление этапом · {channel}**"]
+        if state:
+            lines.append(f"**{discord.utils.escape_markdown(state['title'])}** · {phase_labels[state['phase']]}")
+            if state.get("event_starts"):
+                lines.append(f"Начало: <t:{state['event_starts']}:F>")
+            players=state["players"].values()
+            lines.append(f"Заявок: {len(state['players'])} · check-in: {sum(p['checked'] for p in players)}")
+            if state.get("announcement_message"):
+                lines.append(f"[Открыть анонс](https://discord.com/channels/{i.guild_id}/{state['announcement_channel']}/{state['announcement_message']})")
+        else:
+            lines.append("Активного этапа нет. Нажми «Создать анонс».")
+        return "\n".join(lines)
+
+    class StageSelect(discord.ui.Select):
+        def __init__(self,current,channels):
+            options=[]
+            for cid in channels:
+                state=channel_databases.get(cid,db).read()
+                channel=client.get_channel(cid)
+                label=state.get("title") or (f"#{channel.name}" if channel else f"Канал {cid}")
+                options.append(discord.SelectOption(label=label[:100],value=str(cid),default=cid==current,
+                                                     description=phase_labels.get(state.get("phase"),"Нет активного этапа")))
+            super().__init__(placeholder="Выбрать этап",options=options,row=0)
+
+        async def callback(self,i):
+            await button_action(i,self.change)
+
+        async def change(self,i):
+            organizer(i)
+            channel_id=int(self.values[0])
+            require(channel_id in self.view.channels,"Этот этап больше не доступен.")
+            await i.response.edit_message(content=organizer_panel_text(i,channel_id),
+                                          view=OrganizerPanel(channel_id,self.view.channels))
+
+    class StageConfirm(discord.ui.View):
+        def __init__(self,channel_id,snapshot,action):
+            super().__init__(timeout=180)
+            self.channel_id,self.snapshot,self.action=channel_id,snapshot,action
+
+        @discord.ui.button(label="Подтвердить",style=discord.ButtonStyle.danger)
+        async def confirm(self,i,button):
+            async def finish(j):
+                organizer(j)
+                require(stage_snapshot(event_db(j).read())==self.snapshot,"Этап изменился. Открой панель заново.")
+                await self.action(j,True)
+            await button_action(i,in_stage,self.channel_id,finish)
+
+    class ScheduleForm(discord.ui.Modal,title="Назначить время матча"):
+        match=discord.ui.TextInput(label="Код группы или FINAL",max_length=5)
+        when=discord.ui.TextInput(label="Время UTC: YYYY-MM-DD HH:MM",max_length=16)
+
+        def __init__(self,channel_id):
+            super().__init__()
+            self.channel_id=channel_id
+
+        async def on_submit(self,i):
+            await button_action(i,in_stage,self.channel_id,schedule.callback,self.match.value,self.when.value)
+
     class OrganizerPanel(discord.ui.View):
-        def __init__(self):
+        def __init__(self,channel_id,channels):
             super().__init__(timeout=900)
+            self.channel_id,self.channels=channel_id,channels
+            stage=channel_databases.get(channel_id,db).read()
+            phase=stage.get("phase")
+            self.snapshot=stage_snapshot(stage)
+            has_post=bool(stage.get("announcement_message"))
+            self.create.disabled=has_post or phase not in (None,"registration")
+            self.edit.disabled=not has_post or phase not in ("registration","checkin")
+            self.refresh.disabled=not has_post
+            self.attendance.disabled=phase!="registration"
+            self.seeding.disabled=phase!="checkin"
+            self.timing.disabled=phase not in ("groups","final")
+            self.stop_stage.disabled=phase not in ("registration","checkin","groups","final")
+            self.archive_stage.disabled=phase not in ("done","cancelled")
+            if channels:
+                self.add_item(StageSelect(channel_id,channels))
 
-        @discord.ui.button(label="Заявки",style=discord.ButtonStyle.secondary)
+        async def operate(self,i,callback,*args):
+            async def run(j):
+                organizer(j)
+                require(stage_snapshot(event_db(j).read())==self.snapshot,"Этап изменился. Открой панель заново.")
+                await callback(j,*args)
+            await button_action(i,in_stage,self.channel_id,run)
+
+        @discord.ui.button(label="Создать анонс",style=discord.ButtonStyle.primary,row=1)
+        async def create(self,i,button):
+            await self.operate(i,open_event.callback)
+
+        @discord.ui.button(label="Править анонс",style=discord.ButtonStyle.secondary,row=1)
+        async def edit(self,i,button):
+            async def form(j):
+                state=event_db(j).read()
+                require(state.get("phase") in ("registration","checkin") and state.get("announcement_message"),
+                        "Нет анонса, который можно редактировать на этом этапе.")
+                await j.response.send_modal(AnnouncementForm(self.channel_id,existing=state))
+            await self.operate(i,form)
+
+        @discord.ui.button(label="Обновить пост",style=discord.ButtonStyle.secondary,row=1)
+        async def refresh(self,i,button):
+            await self.operate(i,refresh_event_announcement.callback)
+
+        @discord.ui.button(label="Заявки",style=discord.ButtonStyle.secondary,row=1)
         async def applications(self,i,button):
-            await button_action(i,entrants.callback)
+            await self.operate(i,entrants.callback)
 
-        @discord.ui.button(label="Открыть check-in",style=discord.ButtonStyle.primary)
+        @discord.ui.button(label="Открыть check-in",style=discord.ButtonStyle.primary,row=2)
         async def attendance(self,i,button):
-            await button_action(i,show_form,CheckinForm,True)
+            await self.operate(i,show_form,lambda:CheckinForm(self.channel_id),True)
 
-        @discord.ui.button(label="Провести жеребьёвку",style=discord.ButtonStyle.primary)
+        @discord.ui.button(label="Провести жеребьёвку",style=discord.ButtonStyle.primary,row=2)
         async def seeding(self,i,button):
-            await button_action(i,show_form,DrawForm,True)
+            await self.operate(i,show_form,lambda:DrawForm(self.channel_id),True)
+
+        @discord.ui.button(label="Назначить матч",style=discord.ButtonStyle.secondary,row=2)
+        async def timing(self,i,button):
+            await self.operate(i,show_form,lambda:ScheduleForm(self.channel_id),True)
+
+        async def ask_to_confirm(self,i,operation,action):
+            async def ask(j):
+                state=event_db(j).read()
+                require(state,"Нет этапа.")
+                title=discord.utils.escape_markdown(state["title"])
+                channel=f" в <#{self.channel_id}>" if self.channel_id else ""
+                await j.response.send_message(f"{operation} этап **{title}**{channel}? Данные не удалятся.",
+                    view=StageConfirm(self.channel_id,self.snapshot,action),ephemeral=True)
+            await self.operate(i,ask)
+
+        @discord.ui.button(label="Отменить этап",style=discord.ButtonStyle.danger,row=3)
+        async def stop_stage(self,i,button):
+            await self.ask_to_confirm(i,"Отменить",cancel_event.callback)
+
+        @discord.ui.button(label="В архив",style=discord.ButtonStyle.secondary,row=3)
+        async def archive_stage(self,i,button):
+            await self.ask_to_confirm(i,"Архивировать",archive_event.callback)
+
+        @discord.ui.button(label="Открыть архив",style=discord.ButtonStyle.secondary,row=3)
+        async def archived(self,i,button):
+            await self.operate(i,archived_events.callback)
 
     @player.command(name="panel",description="Кнопки игрока. public — публикация организатором в этом канале")
     async def player_panel(i:discord.Interaction,public:bool=False):
@@ -652,11 +844,11 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None):
     @admin.command(name="panel",description="Открыть приватную панель организатора")
     async def admin_panel(i:discord.Interaction):
         organizer(i)
-        await i.response.send_message(
-            "**ARENA1 FFA · Панель организатора**\n"
-            "Открытие check-in закрывает запись. Жеребьёвка доступна после дедлайна.",
-            view=OrganizerPanel(),ephemeral=True,
-        )
+        current=event_channel(i)
+        channels=panel_channels(current)
+        selected=current or (channels[0] if channels else None)
+        await i.response.send_message(organizer_panel_text(i,selected),
+                                      view=OrganizerPanel(selected,channels),ephemeral=True)
 
     @tree.error
     async def error(i, err):
