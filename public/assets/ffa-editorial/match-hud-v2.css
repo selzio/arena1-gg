@@ -1,0 +1,63 @@
+/* A compact arena scoreboard: one strip, three typographic readouts. */
+.ffa-landing .ffa-wrap > dl.ffa-stats {
+  --hud-edge:#9e79654d;
+  --hud-number:#f2dfbd;
+  --hud-label:#d5c1a5;
+  --hud-mark:#ff866b;
+  --hud-panel:#100c09b0;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  overflow:hidden;
+  margin:0;
+  border:0;
+  border-top:2px solid var(--hud-mark);
+  border-bottom:1px solid var(--hud-edge);
+  border-radius:0;
+  background:linear-gradient(90deg,transparent 0%,var(--hud-panel) 7% 93%,transparent 100%);
+}
+.ffa-landing .ffa-wrap > .ffa-hero + dl.ffa-stats{margin-top:clamp(14px,2vw,24px)}
+.ffa-landing .ffa-wrap > dl.ffa-stats > div{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  text-align:center;
+  min-width:0;
+  padding:clamp(14px,2vw,22px) clamp(12px,2.3vw,26px);
+  border:0;
+}
+.ffa-landing .ffa-wrap > dl.ffa-stats > div + div{border-inline-start:1px solid var(--hud-edge)}
+.ffa-landing .ffa-wrap > dl.ffa-stats > div > dt{
+  order:1;
+  margin:.4rem 0 0;
+  color:var(--hud-label);
+  font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;
+  font-size:clamp(.65rem,1.32vw,.83rem);
+  font-weight:650;
+  line-height:1.25;
+  letter-spacing:.075em;
+  text-transform:uppercase;
+}
+.ffa-landing .ffa-wrap > dl.ffa-stats dd{
+  margin:0;
+  color:var(--hud-number);
+  line-height:.98;
+}
+.ffa-landing .ffa-wrap > dl.ffa-stats .ffa-stat-number{
+  font-family:Xolonium,system-ui,sans-serif;
+  font-size:clamp(2.3rem,6.1vw,4.15rem);
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  text-shadow:0 2px 2px #100c09;
+  letter-spacing:-.045em;
+}
+@media(max-width:430px){
+  .ffa-landing .ffa-wrap > dl.ffa-stats > div{padding-inline:6px}
+  .ffa-landing .ffa-wrap > dl.ffa-stats > div > dt{letter-spacing:.02em}
+}
+html[data-theme="light"] .ffa-landing .ffa-wrap > dl.ffa-stats{
+  --hud-edge:#cbb5a4;--hud-number:#30231e;--hud-label:#604739;
+  --hud-mark:#a83a2b;--hud-panel:#f5ebdf;
+}
+html[data-theme="light"] .ffa-landing .ffa-wrap > dl.ffa-stats .ffa-stat-number{text-shadow:none}
