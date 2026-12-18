@@ -10,8 +10,6 @@ const copy = {
     eyebrow: "Чемпионат по Quake Live · Free For All",
     gameLink: "Quake Live в Steam",
     discord: "В Discord",
-    stats: "Параметры матча",
-    metrics: [["участника", "До 32"], ["Фраглимит", "55 фрагов"], ["Таймлимит", "15 минут"]],
     rules: "Как играем",
     ruleItems: ["Режим Free For All: каждый играет за себя.", "При 32 участниках играют четыре группы по восемь. Двое лучших из каждой группы выходят в финал на восемь игроков.", "Если участников меньше, групп будет меньше, а мест в финале на группу — больше. Точную схему объявим после закрытия записи, до начала игр.", "Матч стартует, когда все активные игроки нажмут Ready.", "Матч заканчивается, когда кто-то набирает 55 фрагов или проходит 15 минут.", "Ещё 8 мест зарезервированы для наблюдателей и стримеров. Это не игровые слоты."],
     draw: "Как проходит жеребьёвка",
@@ -32,8 +30,6 @@ const copy = {
     eyebrow: "Quake Live · Free For All Championship",
     gameLink: "Quake Live on Steam",
     discord: "Join Discord",
-    stats: "Match settings",
-    metrics: [["Players", "Up to 32"], ["Fraglimit", "55 frags"], ["Timelimit", "15 minutes"]],
     rules: "Match rules",
     ruleItems: ["Free For All: every player for themselves.", "With 32 players, we run four groups of eight. The top two in each group advance to the eight-player final.", "A smaller field means fewer groups and more final slots per group. We’ll announce the exact format after sign-ups close and before matches begin.", "The match starts when all active players mark themselves Ready.", "The match ends when a player reaches 55 frags or 15 minutes have elapsed, whichever comes first.", "Eight more slots are reserved for spectators and streamers. These are not playing slots."],
     draw: "How the group draw works",
@@ -76,9 +72,6 @@ export default function FfaHome() {
             </div>
           </figure>
         </section>
-        <dl className="ffa-stats" aria-label={t.stats}>
-          {t.metrics.map(([label, value]) => <div key={label}><dt>{label}</dt><dd aria-label={value}><span className="ffa-stat-number">{value.match(/\d+/)?.[0]}</span></dd></div>)}
-        </dl>
         <div className="ffa-grid">
           <section className="ffa-panel" id="format" aria-labelledby="ffa-rules">
             <h2 id="ffa-rules">{t.rules}</h2>
