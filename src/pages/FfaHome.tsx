@@ -64,7 +64,7 @@ export default function FfaHome() {
       <main className="ffa-wrap">
         <section className="ffa-hero" aria-labelledby="ffa-title">
           <figure className="ffa-cover">
-            <img className="ffa-cover-shot" src="/assets/ffa-editorial/arena1-no-allies-wall-cutout.webp" alt="NO ALLIES. · Slash, TankJr, Klesk" width="1850" height="617" fetchPriority="high" />
+            <img className="ffa-cover-shot" srcSet="/assets/ffa-editorial/no-allies-900-v1.webp 900w, /assets/ffa-editorial/arena1-no-allies-wall-cutout.webp 1850w" sizes="(max-width: 700px) 300px, 1080px" src="/assets/ffa-editorial/arena1-no-allies-wall-cutout.webp" alt="NO ALLIES. · Slash, TankJr, Klesk" width="1850" height="617" fetchPriority="high" />
             <a className="ffa-game-badge" href="https://store.steampowered.com/app/282440/Quake_Live/" aria-label={t.gameLink}>
               <img src="/assets/branding/quake-live-logo.png" alt="Quake Live" width="512" height="128" />
             </a>
