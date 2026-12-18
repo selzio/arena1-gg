@@ -109,7 +109,7 @@ export default function Trainer() {
           <span>{t.card} <strong>{idx+1}/{cards.length}</strong></span><span>{t.good}: {correct}</span><span>{t.errors}: {review.length-correct}</span><span>{t.time}: {clock(seconds)}</span>
         </div>
         <div style={{...panel,textAlign:"center",padding:mobile?"12px 8px 8px":"20px 16px 12px",borderColor:feedback?(feedback.ok?"#4ade80":"#f87171"):C.border}}>
-          <div style={{display:"flex",justifyContent:"center",alignItems:"center",gap:8,fontSize:13}}><ItemIcon item={card.item} size={34}/>{t[card.item]}</div>
+          <div aria-label={t[card.item]} role="img" style={{display:"flex",justifyContent:"center",alignItems:"center"}}><ItemIcon item={card.item} size={34}/></div>
           <div style={{fontSize:"clamp(44px,12vw,66px)",lineHeight:1.14,fontWeight:900,color:"#ff806c",fontVariantNumeric:"tabular-nums"}} aria-label={t.pick+" "+fmt(card.pickup)}>{fmt(card.pickup)}</div>
           <div style={{fontSize:14}}>{t.ask}</div>
           <div role="status" style={{minHeight:24,marginTop:6,fontSize:15,color:feedback?.ok?"#4ade80":"#f87171"}}>{feedback && `${feedback.ok?t.good:t.bad}: ${fmt(feedback.respawn)}`}</div>
