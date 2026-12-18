@@ -33,7 +33,7 @@ const copy = {
     gameLink: "Quake Live on Steam",
     discord: "Join Discord",
     stats: "Match settings",
-    metrics: [["Players", "Up to 32"], ["Frag limit", "55 frags"], ["Time limit", "15 minutes"]],
+    metrics: [["Players", "Up to 32"], ["Fraglimit", "55 frags"], ["Timelimit", "15 minutes"]],
     rules: "Match rules",
     ruleItems: ["Free For All: every player for themselves.", "With 32 players, we run four groups of eight. The top two in each group advance to the eight-player final.", "A smaller field means fewer groups and more final slots per group. We’ll announce the exact format after sign-ups close and before matches begin.", "The match starts when all active players mark themselves Ready.", "The match ends when a player reaches 55 frags or 15 minutes have elapsed, whichever comes first.", "Eight more slots are reserved for spectators and streamers. These are not playing slots."],
     draw: "How the group draw works",
