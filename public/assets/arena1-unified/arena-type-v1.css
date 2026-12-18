@@ -1,0 +1,11 @@
+/* One site type system, including stand-alone tools and their React shells. */
+body[data-arena-shell],
+body[data-arena-shell] :where(*):not(:where(svg,svg *)){
+  font-family:system-ui,sans-serif !important;
+}
+
+/* Keep the existing display family; logos and artwork stay image assets. */
+body[data-arena-shell] :is(h1,h2,h3,.ffa-next-name,.stage-label strong,.ffa-stat-number,.ffa-countdown-value){
+  font-family:Xolonium,system-ui,sans-serif !important;
+}
+body[data-arena-shell] .ffa-countdown-value{font-variant-numeric:tabular-nums}
