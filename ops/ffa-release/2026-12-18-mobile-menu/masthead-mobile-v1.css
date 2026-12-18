@@ -1,0 +1,68 @@
+.a1-menu .a1-menu-toggle { display: none; }
+
+@media (max-width: 700px) {
+  .a1-menu.a1-has-menu-toggle {
+    grid-template: 1fr / minmax(0, 1fr);
+    height: 64px;
+  }
+  .a1-has-menu-toggle .a1-menu-bar {
+    height: 100%;
+    padding-inline: clamp(12px, 4vw, 20px);
+    border-bottom: 0;
+  }
+  .a1-has-menu-toggle .a1-controls > button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .a1-menu.a1-has-menu-toggle .a1-menu-toggle {
+    display: grid;
+    place-items: center;
+    margin-inline-start: 4px;
+    color: var(--a1-heading);
+  }
+  .a1-menu-icon {
+    display: grid;
+    gap: 4px;
+    width: 19px;
+  }
+  .a1-menu-icon i { height: 2px; background: currentColor; }
+  .a1-menu-toggle[aria-expanded="true"] i:first-child { transform: translateY(6px) rotate(45deg); }
+  .a1-menu-toggle[aria-expanded="true"] i:nth-child(2) { opacity: 0; }
+  .a1-menu-toggle[aria-expanded="true"] i:last-child { transform: translateY(-6px) rotate(-45deg); }
+
+  .a1-menu.a1-has-menu-toggle .a1-links {
+    display: none;
+    position: absolute;
+    z-index: 2;
+    inset: 100% clamp(12px, 4vw, 20px) auto auto;
+    width: min(320px, calc(100% - 24px));
+    max-height: calc(100dvh - 78px);
+    height: auto;
+    overflow-y: auto;
+    margin: 0;
+    padding: 6px 0;
+    grid-template-columns: 1fr;
+    background: #1b1816;
+    border: 1px solid #584238;
+    border-top: 2px solid var(--a1-accent);
+    box-shadow: 0 12px 22px #080605b3;
+  }
+  .a1-menu.a1-has-menu-toggle:has(.a1-menu-toggle[aria-expanded="true"]) .a1-links {
+    display: grid;
+  }
+  .a1-menu.a1-has-menu-toggle .a1-links a {
+    place-items: center start;
+    min-height: 48px;
+    padding: 10px 16px;
+    text-align: start;
+    font-size: .86rem;
+    line-height: 1.3;
+    white-space: normal;
+  }
+  .a1-menu.a1-has-menu-toggle .a1-links a[aria-current="page"] {
+    background: #ff785f16;
+    border-inline-start: 3px solid var(--a1-accent);
+    padding-inline-start: 13px;
+  }
+  .a1-menu.a1-has-menu-toggle .a1-links a[aria-current="page"]::after { content: none; }
+}
