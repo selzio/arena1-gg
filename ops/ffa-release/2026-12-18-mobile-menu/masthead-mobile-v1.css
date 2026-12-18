@@ -1,4 +1,4 @@
-.a1-menu .a1-menu-toggle { display: none; }
+.a1-menu :is(.a1-menu-toggle,.a1-menu-backdrop) { display: none; }
 
 @media (max-width: 700px) {
   .a1-menu.a1-has-menu-toggle {
@@ -30,6 +30,14 @@
   .a1-menu-toggle[aria-expanded="true"] i:nth-child(2) { opacity: 0; }
   .a1-menu-toggle[aria-expanded="true"] i:last-child { transform: translateY(-6px) rotate(-45deg); }
 
+  .a1-menu.a1-has-menu-toggle:has(.a1-menu-toggle[aria-expanded="true"]) .a1-menu-backdrop {
+    display: block;
+    position: absolute;
+    z-index: 1;
+    inset: 100% 0 auto;
+    height: 100dvh;
+    background: transparent;
+  }
   .a1-menu.a1-has-menu-toggle .a1-links {
     display: none;
     position: absolute;

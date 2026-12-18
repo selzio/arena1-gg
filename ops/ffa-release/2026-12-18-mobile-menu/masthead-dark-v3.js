@@ -66,12 +66,21 @@
     nav.append(a);
     return a;
   });
-  header.append(bar,nav);
+  const backdrop = make('div','a1-menu-backdrop');
+  backdrop.setAttribute('aria-hidden','true');
+  backdrop.addEventListener('click',() => {
+    toggle.focus();
+    setOpen(false);
+  });
+  header.append(bar,nav,backdrop);
   header.classList.add('a1-has-menu-toggle');
   const mobile = matchMedia('(max-width:700px)');
   const expanded = () => toggle.getAttribute('aria-expanded') === 'true';
   const setOpen = value => toggle.setAttribute('aria-expanded',String(value && mobile.matches));
-  toggle.addEventListener('click',() => setOpen(!expanded()));
+  toggle.addEventListener('click',() => {
+    if (!expanded()) toggle.focus({preventScroll:true});
+    setOpen(!expanded());
+  });
   nav.addEventListener('click',event => {
     if (event.target.closest('a') && expanded()) {
       toggle.focus();
@@ -81,16 +90,12 @@
   document.addEventListener('pointerdown',event => {
     if (expanded() && !header.contains(event.target)) setOpen(false);
   });
-  document.addEventListener('keydown',event => {
+  window.addEventListener('keydown',event => {
     if (event.key !== 'Escape' || !expanded()) return;
     if (header.contains(document.activeElement)) toggle.focus();
     setOpen(false);
-  });
-  // A tap inside an embedded tool doesn't bubble into the masthead document.
-  window.addEventListener('blur',() => requestAnimationFrame(() => {
-    if (expanded() && document.activeElement instanceof HTMLIFrameElement) setOpen(false);
-  }));
-  window.addEventListener('pageshow',() => setOpen(false));
+  },{capture:true});
+  window.addEventListener('pageshow',event => { if (event.persisted) setOpen(false); });
   mobile.addEventListener('change',() => {
     if (mobile.matches && nav.contains(document.activeElement)) toggle.focus();
     setOpen(false);
