@@ -237,7 +237,11 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     def match_label(s,k,english=False):
         when=s["schedule"].get(k)
         label=("Final" if k=="FINAL" else f"Group {k}") if english else ("Финал" if k=="FINAL" else f"Группа {k}")
-        return label+(f" · <t:{when}:F>" if when else (" · time to be announced" if english else " · время не назначено"))
+        join=s.get("join_schedule",{}).get(k)
+        start=f" · <t:{when}:F>" if when else (" · time to be announced" if english else " · время не назначено")
+        if join:
+            start+=f" · {'Join / warm-up' if english else 'Вход / разминка'} <t:{join}:t>"
+        return label+start
 
     def groups_text(s):
         return "\n\n".join(
@@ -496,12 +500,13 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         if warning:
             await reply(i,warning)
         state=event_db(i).read()
-        await reply(i,note+f"\nКод жеребьёвки: `{state['seed']}`\n"+groups_text(state))
+        await send_lines(i,note+f"\nКод жеребьёвки: `{state['seed']}`",groups_text(state).splitlines())
 
     @admin.command(name="schedule",description="Назначить время матча: YYYY-MM-DD HH:MM UTC")
     async def schedule(i:discord.Interaction,match:str,starts_utc:str):
-        organizer(i);d=utc_text(starts_utc);event_db(i).schedule_match(match.strip().upper(),d)
-        await reply(i,f"Назначено <t:{d}:F>. Используй /ffa-admin publish для публикации.")
+        organizer(i);d=utc_text(starts_utc); match=match.strip().upper(); stage=event_db(i)
+        stage.schedule_match(match,d)
+        await reply(i,match_label(stage.read(),match)+". Остальные матчи не сдвинулись. /ffa-admin publish для публикации в канале.")
 
     @admin.command(name="observer",description="Допустить или убрать наблюдателя/стримера для конкретного матча")
     async def observer(i:discord.Interaction,match:str,user:discord.Member,admit:bool=True):
@@ -971,7 +976,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
 
     class ScheduleForm(discord.ui.Modal,title="Назначить время матча"):
         match=discord.ui.TextInput(label="Код группы или FINAL",max_length=5)
-        when=discord.ui.TextInput(label="Время UTC: YYYY-MM-DD HH:MM",max_length=16)
+        when=discord.ui.TextInput(label="Начало игры UTC: YYYY-MM-DD HH:MM",max_length=16)
 
         def __init__(self,channel_id):
             super().__init__()

@@ -8,6 +8,10 @@ from checkin_timing import CHECKIN_LEAD_SECONDS, morning_checkin_window
 RULES = "FFA · 8 игроков + 8 наблюдателей · Ready всех игроков · 55 фрагов или 15 минут"
 _KEEP_MAP = object()
 DRAW = Path(__file__).with_name("draw.cjs")
+MATCH_WARMUP_SECONDS = 10 * 60
+MATCH_GAME_SECONDS = 15 * 60
+MATCH_SLOT_SECONDS = MATCH_WARMUP_SECONDS + MATCH_GAME_SECONDS
+
 def registration_open(state):
     phase=state.get("phase")
     deadline=state.get("checkin_until")
@@ -36,6 +40,10 @@ def automatic_final_quotas(sizes, seed):
         quotas[i]+=1
     return quotas
 
+
+def set_match_slot(state, match, join):
+    state.setdefault("join_schedule",{})[match]=join
+    state["schedule"][match]=join+MATCH_WARMUP_SECONDS
 
 def steam_id(value):
     value = value.strip()
@@ -349,6 +357,12 @@ class Tournament:
                 s["groups"]={g["name"]:[p["uid"] for p in g["players"]] for g in groups}
             else:
                 s["groups"]={"FINAL":starters}
+            announced_start=s.get("event_starts")
+            if type(announced_start) is int and announced_start>0:
+                s["automatic_schedule"]=True
+                for index,match in enumerate(sorted(s["groups"])):
+                    if match not in s["schedule"]:
+                        set_match_slot(s,match,announced_start+index*MATCH_SLOT_SECONDS)
             s.update(seed=seed,quotas=dict(zip(s["groups"],quotas or [])),reserve=reserve,ratings=ratings or {},initial_groups=dict(s["groups"]),substitutions=[],phase="groups" if count>1 else "final")
 
     def substitute(self, match, outgoing):
@@ -368,7 +382,7 @@ class Tournament:
         with self.transaction() as s:
             require(s.get("phase") in ("groups","final") and match in s["groups"] and match not in s["results"], "Нет незавершённого матча с таким кодом.")
             require(when > time.time(), "Матч должен быть в будущем.")
-            s["schedule"][match]=when
+            set_match_slot(s,match,when-MATCH_WARMUP_SECONDS)
 
     def score(self, match, order, proof):
         require(1 <= len(proof.strip()) <= 250, "Укажи ссылку, демку или пометку о проверке (до 250 знаков).")
@@ -383,6 +397,10 @@ class Tournament:
                 s.update(phase="done", winner=order[0])
             elif all(k in s["results"] for k in s["groups"]):
                 s["groups"]["FINAL"]=[uid for k,r in s["results"].items() for uid in r["order"][:s["quotas"][k]]]
+                if s.get("automatic_schedule") and "FINAL" not in s["schedule"]:
+                    group_starts=(s["schedule"][k] for k in s["groups"] if k!="FINAL" and k in s["schedule"])
+                    last_end=max(group_starts)+MATCH_GAME_SECONDS
+                    set_match_slot(s,"FINAL",max(last_end,int(time.time())))
                 s["phase"]="final"
 
     def admit_observer(self, match, uid, allow=True):

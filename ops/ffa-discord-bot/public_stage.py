@@ -42,8 +42,12 @@ def public_event(state,guild_id,channel_id):
     groups=[]
     if phase!="cancelled":
         for key,roster in sorted(state.get("groups",{}).items(),key=lambda item:(item[0]=="FINAL",item[0])):
-            groups.append(dict(code=key,starts=state.get("schedule",{}).get(key),players=names(roster),
-                               results=names(state.get("results",{}).get(key,{}).get("order",[]))))
+            group=dict(code=key,starts=state.get("schedule",{}).get(key),players=names(roster),
+                       results=names(state.get("results",{}).get(key,{}).get("order",[])))
+            join=state.get("join_schedule",{}).get(key)
+            if type(join) is int:
+                group["join"]=join
+            groups.append(group)
     ordered=sorted(player_data,key=lambda uid:player_data[uid]["priority"])
     event=dict(id=public_slug(state),title=state["title"],description=state.get("description",""),
                 starts=state.get("event_starts"),phase=phase,
