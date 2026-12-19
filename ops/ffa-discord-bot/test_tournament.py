@@ -74,21 +74,22 @@ class Rules(unittest.TestCase):
             self.registrations(2)
             with self.assertRaisesRegex(RuleError,"дату и время"):
                 self.db.open_checkin()
-            self.db.prepare_announcement("Test",now+600,"Synthetic",456)
+            self.db.prepare_announcement("Test",now+3900,"Synthetic",456)
             self.db.save_announcement(456,777)
         with patch("tournament.time.time",return_value=now+300):
-            with self.assertRaisesRegex(RuleError,"больше 5 минут"):
+            with self.assertRaisesRegex(RuleError,"больше часа"):
                 self.db.open_checkin()
             self.assertEqual(self.db.read()["phase"],"registration")
         with patch("tournament.time.time",return_value=now+299):
             self.assertEqual(self.db.open_checkin(),now+300)
-            self.db.edit_announcement(777,"Test",now+1200,"Synthetic")
+            self.assertEqual(self.db.read()["checkin_opens"],now+299)
+            self.db.edit_announcement(777,"Test",now+4500,"Synthetic")
             self.assertEqual(self.db.read()["checkin_until"],now+900)
         with patch("tournament.time.time",return_value=now+899):
             self.db.checkin("1")
             self.db.checkin("2")
-            with self.assertRaisesRegex(RuleError,"больше 5 минут"):
-                self.db.edit_announcement(777,"Test",now+1000,"Synthetic")
+            with self.assertRaisesRegex(RuleError,"больше часа"):
+                self.db.edit_announcement(777,"Test",now+4300,"Synthetic")
         with patch("tournament.time.time",return_value=now+900):
             reloaded=Tournament(self.path)
             with self.assertRaisesRegex(RuleError,"сейчас закрыт"):
@@ -108,9 +109,9 @@ class Rules(unittest.TestCase):
             morning=unix(date+f"T{nine_utc:02}:00:00")
             self.assertFalse(morning_checkin_window(starts,morning-1))
             self.assertTrue(morning_checkin_window(starts,morning))
-            self.assertTrue(morning_checkin_window(starts,starts-301))
-            self.assertFalse(morning_checkin_window(starts,starts-300))
-            self.assertFalse(morning_checkin_window(morning+300,morning))
+            self.assertTrue(morning_checkin_window(starts,starts-3601))
+            self.assertFalse(morning_checkin_window(starts,starts-3600))
+            self.assertFalse(morning_checkin_window(morning+3600,morning))
             self.assertFalse(morning_checkin_window(starts,morning-24*3600))
 
     def test_morning_checkin_public_notice_claim_recovery(self):
@@ -120,7 +121,7 @@ class Rules(unittest.TestCase):
         from unittest.mock import AsyncMock, Mock
         from bot import sync_morning_checkins_once
         start=int(datetime.fromisoformat("2027-01-09T15:00:00+00:00").timestamp())
-        now=start-3600  # Restart in the afternoon, but still before check-in closes.
+        now=start-5400  # Restart in the afternoon, but still before check-in closes.
         channel_id=456
         def setup(db,name,channel,message,manual=False):
             db.prepare_announcement(name,start,"Synthetic",channel)
@@ -140,7 +141,8 @@ class Rules(unittest.TestCase):
                 stages={channel_id:self.db,987:manual}
                 await sync_morning_checkins_once(client,121,stages,refresh)
                 self.assertEqual(self.db.read()["phase"],"checkin")
-                self.assertEqual(self.db.read()["checkin_until"],start-300)
+                self.assertEqual(self.db.read()["checkin_until"],start-3600)
+                self.assertEqual(self.db.read()["checkin_opens"],now)
                 self.assertNotIn("morning_notice_claimed",self.db.read())
                 self.assertEqual(private.read()["phase"],"registration")
                 self.assertNotIn("morning_checkin",manual.read())
@@ -150,20 +152,76 @@ class Rules(unittest.TestCase):
                 client.fetch_channel.return_value=channel
                 await sync_morning_checkins_once(client,121,stages,refresh)
                 channel.send.assert_awaited_once()
-                self.assertIn(f"<t:{start-300}:F>",channel.send.await_args.args[0])
+                self.assertIn(f"<t:{start-3600}:F>",channel.send.await_args.args[0])
                 self.assertTrue(channel.send.await_args.kwargs["allowed_mentions"].everyone)
                 self.assertTrue(channel.send.await_args.args[0].startswith("@everyone\n"))
                 self.assertIn("morning_notice_claimed",self.db.read())
                 restarted={channel_id:Tournament(self.path),987:manual}
                 await sync_morning_checkins_once(client,121,restarted,refresh)
                 channel.send.assert_awaited_once()
-            with patch("tournament.time.time",return_value=start-300):
+            with patch("tournament.time.time",return_value=start-3600):
                 late=Tournament(self.path.with_name("late.sqlite3"),self.db.profiles)
                 setup(late,"Late",654,333)
                 await sync_morning_checkins_once(client,121,{654:late},refresh)
                 self.assertEqual(late.read()["phase"],"registration")
                 channel.send.assert_awaited_once()
         asyncio.run(process())
+
+    def test_feed_checkin_planned_actual_and_legacy_windows(self):
+        from datetime import datetime
+        from public_stage import public_event
+        def sec(value):
+            return int(datetime.fromisoformat(value+"+00:00").timestamp())
+        for day, expected in (("2027-01-09","08:00"),("2027-07-09","07:00")):
+            starts=sec(day+"T14:00")
+            expected_opens=sec(day+"T"+expected)
+            state=dict(phase="registration",title="Stage",announcement_channel=456,
+                       announcement_message=777,event_starts=starts)
+            scheduled=public_event(state,121,456)
+            self.assertEqual((scheduled["checkin_opens"],scheduled["checkin_until"]),(expected_opens,starts-3600))
+            opened=public_event(dict(state,phase="checkin",checkin_opens=expected_opens+90,
+                                     checkin_until=starts-3600),121,456)
+            self.assertEqual((opened["checkin_opens"],opened["checkin_until"]),(expected_opens+90,starts-3600))
+            legacy=public_event(dict(state,phase="checkin",checkin_until=starts-300),121,456)
+            self.assertNotIn("checkin_opens",legacy)
+            self.assertEqual(legacy["checkin_until"],starts-300)
+            self.assertNotIn("checkin_until",public_event(dict(state,phase="groups"),121,456))
+            self.assertNotIn("checkin_opens",public_event(dict(state,event_starts=expected_opens+3600),121,456))
+
+    def test_discord_announcement_shows_planned_then_actual_checkin(self):
+        import asyncio
+        from datetime import datetime
+        from types import SimpleNamespace as NS
+        from unittest.mock import AsyncMock, Mock
+        from bot import make_bot
+        def sec(value):
+            return int(datetime.fromisoformat(value+"+00:00").timestamp())
+        starts=sec("2027-01-09T15:00")
+        opens=sec("2027-01-09T08:00")
+        until=starts-3600
+        post=NS(id=777,edit=AsyncMock())
+        channel=NS(id=456,get_partial_message=Mock(return_value=post))
+        permissions=NS(manage_guild=False,administrator=False)
+        actor=NS(guild_id=121,guild=NS(owner_id=99),channel_id=456,
+                 user=NS(id=99,guild_permissions=permissions,roles=[]),permissions=permissions,
+                 response=NS(is_done=Mock(return_value=False),defer=AsyncMock(),send_message=AsyncMock()))
+        with patch("tournament.time.time",return_value=opens-3600):
+            self.db.prepare_announcement("Stage",starts,"Synthetic",456)
+            self.db.save_announcement(456,777)
+        client,tree,guild=make_bot(121,0,self.db,public_channels={456})
+        _,admin=tree.get_commands(guild=guild)
+        async def verify():
+            with patch("bot.discord.Member",NS),patch.object(client,"get_channel",return_value=channel):
+                with patch("tournament.time.time",return_value=opens-1):
+                    await admin.get_command("announce-refresh").callback(actor)
+                self.assertIn(f"<t:{opens}:F> → <t:{until}:F>",post.edit.await_args.kwargs["content"])
+                with patch("tournament.time.time",return_value=opens+90):
+                    await admin.get_command("checkin").callback(actor)
+                self.assertIn(f"<t:{opens+90}:F> → <t:{until}:F>",post.edit.await_args.kwargs["content"])
+                with patch("tournament.time.time",return_value=until):
+                    await admin.get_command("announce-refresh").callback(actor)
+                self.assertIn("подтверждение участия закрыты",post.edit.await_args.kwargs["content"])
+        asyncio.run(verify())
 
     def test_undersubscribed(self):
         self.registrations(17)
@@ -355,7 +413,7 @@ class Rules(unittest.TestCase):
                 checkin=admin.get_command("checkin")
                 self.assertEqual(checkin.parameters,[])
                 await checkin.callback(actor)
-                self.assertEqual(self.db.read()["checkin_until"],saved["event_starts"]-300)
+                self.assertEqual(self.db.read()["checkin_until"],saved["event_starts"]-3600)
                 channel.send.assert_awaited_once()
                 channel.get_partial_message.assert_called_once_with(777)
                 self.assertEqual(fields(post.edit.await_args.kwargs["view"]),{"register","checkin","schedule","participants"})
@@ -632,7 +690,7 @@ class Rules(unittest.TestCase):
                 await buttons["Открыть check-in"].callback(i)
                 i.response.send_modal.assert_not_called()
                 self.assertEqual(alternate.read()["phase"],"checkin")
-                self.assertEqual(alternate.read()["checkin_until"],alternate.read()["event_starts"]-300)
+                self.assertEqual(alternate.read()["checkin_until"],alternate.read()["event_starts"]-3600)
                 self.assertEqual(self.db.read()["phase"],"registration")
                 await select.callback(i)
                 selected=i.response.edit_message.await_args.kwargs["view"]

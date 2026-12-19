@@ -10,6 +10,7 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 from tournament import RULES, RuleError, Tournament, morning_checkin_window, require, steam_id, utc_text, registration_open
+from checkin_timing import stage_checkin_times
 from public_stage import MAP_NAMES, MAP_SCREENSHOTS, SITE_URL, public_slug, stage_map, write_public_feed
 
 log = logging.getLogger("arena1")
@@ -251,6 +252,8 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         stage={"registration":"регистрация открыта","checkin":"идёт check-in","groups":"групповой этап","final":"финал","done":"турнир завершён","cancelled":"турнир отменён"}.get(s.get("phase"),"регистрация ещё не открыта")
         if s.get("phase")=="checkin":
             stage+=f" до <t:{s['checkin_until']}:F>" if time.time()<s["checkin_until"] else " завершён, ждём жеребьёвку"
+        if checkin_line:=checkin_schedule_text(s):
+            stage+="\n"+checkin_line
         await reply(i,f"**ARENA1 FFA** · {stage}\n{RULES}\nДо 32 игроков. При полном наборе 4×8, топ-2 из каждой группы. Правила: https://arena1.gg/")
 
     async def save_registration(i,sid,manual_name="",steam_name=None):
@@ -453,7 +456,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             chunk+="\n"+line
         await reply(i,chunk)
 
-    @admin.command(name="checkin",description="Открыть check-in до пяти минут перед стартом")
+    @admin.command(name="checkin",description="Открыть check-in до одного часа перед стартом")
     async def start_checkin(i:discord.Interaction):
         organizer(i);d=event_db(i).open_checkin()
         await i.response.defer(ephemeral=True)
@@ -742,6 +745,17 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     def checkin_expired(state):
         return state.get("phase")=="checkin" and time.time()>=state["checkin_until"]
 
+    def checkin_schedule_text(state, *, bilingual=False, english=False):
+        window=stage_checkin_times(state,scheduled=state.get("announcement_channel") in public_channels)
+        if not window:
+            return ""
+        opens,until=window
+        if opens is None:
+            label="Check-in closes / Подтверждение до" if bilingual else ("Check-in closes" if english else "Подтверждение до")
+            return f"**{label}:** <t:{until}:F>"
+        label="Check-in / Подтверждение участия" if bilingual else ("Check-in" if english else "Подтверждение участия")
+        return f"**{label}:** <t:{opens}:F> → <t:{until}:F>"
+
     def announcement_content(s):
         name=discord.utils.escape_markdown(s["title"])
         description=s["description"]
@@ -762,8 +776,8 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         else:
             text=f"**{name}**\n{description}\n\n{status[1]}"
         text+=f"\n**Starts / Начало:** <t:{s['event_starts']}:F>"
-        if phase=="checkin" and s.get("checkin_until"):
-            text+=f"\n**Check-in closes / Подтверждение до:** <t:{s['checkin_until']}:F>"
+        if checkin_line:=checkin_schedule_text(s,bilingual=True):
+            text+="\n"+checkin_line
         if name:=MAP_NAMES.get(stage_map(s)):
             text+=f"\n**Map / Карта:** {name}"
         if public_file and s["announcement_channel"] in public_channels:
@@ -860,7 +874,10 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         uid=member(i)
         s=event_db(i).read()
         if not s.get("groups"):
-            await reply(i,local(i,"Расписание появится после жеребьёвки.","The schedule will be available after the draw."))
+            text=local(i,"Расписание появится после жеребьёвки.","The schedule will be available after the draw.")
+            if checkin_line:=checkin_schedule_text(s,english=en(i)):
+                text+="\n"+checkin_line
+            await reply(i,text)
             return
         lines=[local(i,"**ARENA1 FFA · Группы и расписание**","**ARENA1 FFA · Groups and schedule**")]
         own=[match_label(s,k,en(i)) for k,players in s["groups"].items() if uid in players]
@@ -906,10 +923,10 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             lines.append(f"**{discord.utils.escape_markdown(state['title'])}** · {phase_labels[state['phase']]}")
             if state.get("event_starts"):
                 lines.append(f"Начало: <t:{state['event_starts']}:F>")
-            if state["phase"]=="checkin":
-                d=state["checkin_until"]
-                lines.append("Check-in завершён. Можно провести жеребьёвку." if checkin_expired(state)
-                             else f"Подтверждение до: <t:{d}:F>")
+            if checkin_line:=checkin_schedule_text(state):
+                lines.append(checkin_line)
+            if checkin_expired(state):
+                lines.append("Check-in завершён. Можно провести жеребьёвку.")
             players=state["players"].values()
             lines.append(f"Заявок: {len(state['players'])} · check-in: {sum(p['checked'] for p in players)}")
             if state.get("announcement_message"):

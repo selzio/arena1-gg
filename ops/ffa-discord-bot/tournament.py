@@ -1,25 +1,13 @@
 """Persistent single-event state machine. All mutations are transactional."""
 import json, math, random, re, secrets, sqlite3, subprocess, time
 from contextlib import closing, contextmanager
-from datetime import datetime
-from zoneinfo import ZoneInfo
 from pathlib import Path
 from public_stage import MAP_CATALOG
+from checkin_timing import CHECKIN_LEAD_SECONDS, morning_checkin_window
 
 RULES = "FFA · 8 игроков + 8 наблюдателей · Ready всех игроков · 55 фрагов или 15 минут"
 _KEEP_MAP = object()
 DRAW = Path(__file__).with_name("draw.cjs")
-CHECKIN_LEAD_SECONDS = 5 * 60
-CHECKIN_OPEN_HOUR = 9
-EVENT_TIMEZONE = ZoneInfo("Europe/Belgrade")
-
-def morning_checkin_window(starts, now):
-    if type(starts) is not int or now >= starts-CHECKIN_LEAD_SECONDS:
-        return False
-    event_time=datetime.fromtimestamp(starts,EVENT_TIMEZONE)
-    local_now=datetime.fromtimestamp(now,EVENT_TIMEZONE)
-    return local_now.date()==event_time.date() and local_now.hour >= CHECKIN_OPEN_HOUR
-
 def registration_open(state):
     phase=state.get("phase")
     deadline=state.get("checkin_until")
@@ -210,7 +198,7 @@ class Tournament:
             deadline=s.get("checkin_until")
             if s.get("phase")=="checkin" and s.get("automatic_checkin") and deadline and now<deadline:
                 deadline=starts-CHECKIN_LEAD_SECONDS
-                require(deadline>now,"До начала должно оставаться больше 5 минут.")
+                require(deadline>now,"До начала должно оставаться больше часа.")
                 s["checkin_until"]=deadline
             require(not deadline or starts>=deadline,
                     "Начало не может быть раньше дедлайна check-in.")
@@ -293,10 +281,11 @@ class Tournament:
             if automatic:
                 require(type(starts) is int, "Сначала укажи дату и время старта в анонсе этапа.")
                 deadline=starts-CHECKIN_LEAD_SECONDS
-            require(deadline > time.time(), "До начала должно оставаться больше 5 минут." if automatic
+            now=time.time()
+            require(deadline > now, "До начала должно оставаться больше часа." if automatic
                     else "Окончание check-in должно быть в будущем.")
             require(not starts or deadline <= starts, "Закрой check-in не позже начала турнира.")
-            s.update(phase="checkin",checkin_until=deadline,automatic_checkin=automatic)
+            s.update(phase="checkin",checkin_opens=int(now),checkin_until=deadline,automatic_checkin=automatic)
             return deadline
 
     def open_morning_checkin(self, channel):
@@ -307,10 +296,11 @@ class Tournament:
             return False
         with self.transaction() as s:
             starts=s.get("event_starts")
+            now=time.time()
             if (s.get("phase")!="registration" or s.get("announcement_channel")!=channel
-                    or not s.get("announcement_message") or not morning_checkin_window(starts,time.time())):
+                    or not s.get("announcement_message") or not morning_checkin_window(starts,now)):
                 return False
-            s.update(phase="checkin",checkin_until=starts-CHECKIN_LEAD_SECONDS,
+            s.update(phase="checkin",checkin_opens=int(now),checkin_until=starts-CHECKIN_LEAD_SECONDS,
                      automatic_checkin=True,morning_checkin=True)
             return True
 

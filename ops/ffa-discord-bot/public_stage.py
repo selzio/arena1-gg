@@ -5,6 +5,7 @@ import json
 import os
 import tempfile
 import time
+from checkin_timing import stage_checkin_times
 
 SITE_URL="https://arena1.gg/tournaments/"
 MAP_CATALOG={
@@ -49,6 +50,12 @@ def public_event(state,guild_id,channel_id):
                 players=names(ordered) if phase!="cancelled" else [],
                 checked_count=sum(bool(p["checked"]) for p in player_data.values()) if phase!="cancelled" else 0,
                 groups=groups,announcement_url=f"https://discord.com/channels/{guild_id}/{channel_id}/{state['announcement_message']}")
+
+    if window:=stage_checkin_times(state):
+        opens, until=window
+        if opens is not None:
+            event["checkin_opens"]=opens
+        event["checkin_until"]=until
 
     if selected_map:=stage_map(state):
         event["map"]=selected_map
