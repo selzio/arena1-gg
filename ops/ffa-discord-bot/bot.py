@@ -459,12 +459,10 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         organizer(i)
         await send_entrants(i,event_db(i).read(),admin_view=True)
 
-    @admin.command(name="draw",description="Жеребьёвка после check-in; для 2–3 групп задай квоты через запятую")
-    async def draw(i:discord.Interaction,seed:str,final_slots:str=""):
+    @admin.command(name="draw",description="Провести жеребьёвку после check-in; код и квоты автоматически")
+    async def draw(i:discord.Interaction):
         organizer(i);s=event_db(i).read()
         require(s.get("phase")=="checkin" and time.time()>=s["checkin_until"],"Дождись завершения check-in.")
-        require(not final_slots or re.fullmatch(r"[2-8](?:\s*,\s*[2-8]){1,3}",final_slots.strip()),"Квоты указываются через запятую, например 3,3,2.")
-        quotas=[int(x) for x in final_slots.split(",")] if final_slots else []
         ids=[p["steam"] for p in sorted(s["players"].values(),key=lambda v:v["priority"]) if p["checked"]][:s["cap"]]
         await i.response.defer(ephemeral=True)
         try:
@@ -476,11 +474,12 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         except Exception:
             log.warning("QLStats lookup failed; using unrated draw")
             ratings={};note="QLStats недоступен: игроки распределены без рейтингов."
-        await asyncio.to_thread(event_db(i).draw,seed,quotas,ratings)
+        await asyncio.to_thread(event_db(i).draw,ratings=ratings)
         warning=await refresh_announcement(event_db(i))
         if warning:
             await reply(i,warning)
-        await reply(i,note+"\n"+groups_text(event_db(i).read()))
+        state=event_db(i).read()
+        await reply(i,note+f"\nКод жеребьёвки: `{state['seed']}`\n"+groups_text(state))
 
     @admin.command(name="schedule",description="Назначить время матча: YYYY-MM-DD HH:MM UTC")
     async def schedule(i:discord.Interaction,match:str,starts_utc:str):
@@ -677,17 +676,6 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
                 require(registration_open(event_db(j).read()),"Регистрация закрыта.")
                 await j.response.send_modal(MissingNicknameForm(self.uid,self.sid,en(j)))
             await button_action(i,show)
-
-    class DrawForm(discord.ui.Modal,title="Провести жеребьёвку"):
-        seed=discord.ui.TextInput(label="Код жеребьёвки",max_length=64)
-        quotas=discord.ui.TextInput(label="Квоты финала (например 4,4)",required=False,max_length=20)
-
-        def __init__(self,channel_id):
-            super().__init__()
-            self.channel_id=channel_id
-
-        async def on_submit(self,i):
-            await button_action(i,in_stage,self.channel_id,draw.callback,self.seed.value,self.quotas.value)
 
     async def show_form(i,form,admin_only):
         if admin_only:
@@ -976,7 +964,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             self.edit.disabled=not has_post or phase not in ("registration","checkin")
             self.refresh.disabled=not has_post
             self.attendance.disabled=phase!="registration"
-            self.seeding.disabled=phase!="checkin"
+            self.seeding.disabled=not checkin_expired(stage)
             self.timing.disabled=phase not in ("groups","final")
             self.stop_stage.disabled=phase not in ("registration","checkin","groups","final")
             self.archive_stage.disabled=phase not in ("done","cancelled")
@@ -1017,7 +1005,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
 
         @discord.ui.button(label="Провести жеребьёвку",style=discord.ButtonStyle.primary,row=2)
         async def seeding(self,i,button):
-            await self.operate(i,show_form,lambda:DrawForm(self.channel_id),True)
+            await self.operate(i,draw.callback)
 
         @discord.ui.button(label="Назначить матч",style=discord.ButtonStyle.secondary,row=2)
         async def timing(self,i,button):

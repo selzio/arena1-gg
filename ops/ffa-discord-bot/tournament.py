@@ -1,5 +1,5 @@
 """Persistent single-event state machine. All mutations are transactional."""
-import json, math, re, secrets, sqlite3, subprocess, time
+import json, math, random, re, secrets, sqlite3, subprocess, time
 from contextlib import closing, contextmanager
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -33,6 +33,21 @@ class RuleError(ValueError):
 def require(ok, message):
     if not ok:
         raise RuleError(message)
+
+def automatic_final_quotas(sizes, seed):
+    count=len(sizes)
+    if count<2:
+        return []
+    slots, extras=divmod(8,count)
+    quotas=[slots]*count
+    # Extra places go to bigger groups. Equal sizes are broken by the same saved draw code.
+    order=list(range(count))
+    random.Random("arena1-final-quotas:"+seed).shuffle(order)
+    order.sort(key=lambda i:sizes[i],reverse=True)
+    for i in order[:extras]:
+        quotas[i]+=1
+    return quotas
+
 
 def steam_id(value):
     value = value.strip()
@@ -314,8 +329,9 @@ class Tournament:
             require(uid in s["players"], "Для check-in нужна заявка.")
             s["players"][uid]["checked"] = True
 
-    def draw(self, seed, quotas, ratings=None):
-        require(1 <= len(seed.strip()) <= 64, "Код жеребьёвки: 1–64 символа.")
+    def draw(self, seed=None, quotas=None, ratings=None):
+        seed=secrets.token_hex(6) if seed is None else seed.strip()
+        require(1 <= len(seed) <= 64, "Код жеребьёвки: 1–64 символа.")
         with self.transaction() as s:
             require(s.get("phase") == "checkin" and time.time() >= s["checkin_until"], "Дождись конца check-in.")
             entrants = sorted((uid for uid, p in s["players"].items() if p["checked"]),key=lambda uid:s["players"][uid]["priority"])
@@ -323,11 +339,11 @@ class Tournament:
             n=len(starters); require(n >= 2,"Нужно хотя бы два игрока с check-in.")
             count=math.ceil(n/8)
             if count == 4 and n == 32:
-                require(quotas in ([],[2,2,2,2]),"При 32 участниках проходят по двое; формат зафиксирован.")
+                require(quotas in (None,[],[2,2,2,2]),"При 32 участниках проходят по двое; формат зафиксирован.")
                 quotas=[2]*4
             elif count == 1:
                 require(not quotas,"При 2–8 игроках один финальный матч: квоты не нужны.")
-            else:
+            elif quotas is not None:
                 require(len(quotas) == count and all(q >= 2 for q in quotas) and sum(quotas)==8,
                         f"Для {count} групп укажи квоты до матчей: по 2+ из каждой, всего 8.")
             if count > 1:
@@ -335,11 +351,13 @@ class Tournament:
                 cmd=subprocess.run(["node",str(DRAW)],input=json.dumps(dict(rows=rows, seed=seed)),
                                    capture_output=True,text=True,timeout=5,check=True)
                 groups=json.loads(cmd.stdout)
+                if quotas is None:
+                    quotas=automatic_final_quotas([len(g["players"]) for g in groups],seed)
                 require(all(q<=len(g["players"]) for q,g in zip(quotas,groups)),"Квота больше состава группы.")
                 s["groups"]={g["name"]:[p["uid"] for p in g["players"]] for g in groups}
             else:
                 s["groups"]={"FINAL":starters}
-            s.update(seed=seed,quotas=dict(zip(s["groups"],quotas)),reserve=reserve,ratings=ratings or {},initial_groups=dict(s["groups"]),substitutions=[],phase="groups" if count>1 else "final")
+            s.update(seed=seed,quotas=dict(zip(s["groups"],quotas or [])),reserve=reserve,ratings=ratings or {},initial_groups=dict(s["groups"]),substitutions=[],phase="groups" if count>1 else "final")
 
     def substitute(self, match, outgoing):
         with self.transaction() as s:
