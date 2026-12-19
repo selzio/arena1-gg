@@ -365,6 +365,21 @@ class Tournament:
                         set_match_slot(s,match,announced_start+index*MATCH_SLOT_SECONDS)
             s.update(seed=seed,quotas=dict(zip(s["groups"],quotas or [])),reserve=reserve,ratings=ratings or {},initial_groups=dict(s["groups"]),substitutions=[],phase="groups" if count>1 else "final")
 
+    def claim_match_dm(self, announcement_id, match, uid):
+        """Claim this recipient before any Discord send; never store addresses or passwords."""
+        with self.transaction() as s:
+            if (s.get("announcement_message")!=announcement_id
+                    or s.get("phase") not in ("groups","final")
+                    or match in s.get("results",{})
+                    or uid in s.get("reserve",[])
+                    or uid not in s.get("groups",{}).get(match,[])):
+                return False
+            attempted=s.setdefault("match_dm_attempts",{}).setdefault(match,[])
+            if uid in attempted:
+                return False
+            attempted.append(uid)
+            return True
+
     def substitute(self, match, outgoing):
         with self.transaction() as s:
             require(s.get("phase") in ("groups","final") and match in s["groups"] and match not in s["results"], "Нет незавершённого матча.")

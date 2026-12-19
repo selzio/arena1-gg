@@ -145,6 +145,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     player=app_commands.Group(name="ffa",description="ARENA1 FFA tournament / Чемпионат")
     admin=app_commands.Group(name="ffa-admin",description="Управление чемпионатом ARENA1")
     access={}
+    stage_access={}
+    pending_stage_access={}
+    closed_access=set()
     announcement_lock=asyncio.Lock()
     channel_databases=channel_databases or {}
     public_channels=set(public_channels)
@@ -173,6 +176,25 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
 
     def access_key(i,match):
         return str(event_db(i).filename),match
+
+    def common_key(stage,state):
+        return str(stage.filename),state.get("announcement_message")
+
+    def valid_address(a):
+        return bool(re.fullmatch(r"[a-zA-Z0-9.-]+:[0-9]{1,5}",a) and 1<=int(a.rsplit(":",1)[1])<=65535)
+
+    def valid_credentials(a,pw):
+        return valid_address(a) and bool(re.fullmatch(r"[A-Za-z0-9_.!+-]{4,50}",pw))
+
+    def match_credentials(stage,state,match,uid):
+        key=str(stage.filename),match
+        if key in closed_access:
+            return None
+        if key in access:
+            return access[key]
+        if state.get("announcement_channel") not in test_channels and uid in state.get("groups",{}).get(match,[]):
+            return stage_access.get(common_key(stage,state))
+        return None
 
     def en(i):
         lang=getattr(i,"locale",None)
@@ -362,8 +384,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         uid=member(i);match=match.strip().upper();s=event_db(i).read()
         require(match in s.get("groups",{}) and match not in s["results"], "Нет незавершённого матча.")
         require(uid in s["groups"][match] or uid in s.get("observers",{}).get(match,[]),"Ты не допущен к этому матчу.")
-        require(access_key(i,match) in access,"Организатор ещё не открыл вход.")
-        addr,secret=access[access_key(i,match)]
+        credentials=match_credentials(event_db(i),s,match,uid)
+        require(credentials,"Организатор ещё не открыл вход.")
+        addr,secret=credentials
         mode="Игровое место: войди как игрок, после проверки нажми Ready." if uid in s["groups"][match] else "Место наблюдателя: оставайся в Spectate."
         await reply(i,f"{mode}\nАдрес: \u0060{addr}\u0060\nПароль: \u0060{secret}\u0060\nНе пересылай и не показывай в эфире.")
 
@@ -394,6 +417,13 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         for key in list(access):
             if key[0]==str(stage.filename):
                 access.pop(key,None)
+
+        file=str(stage.filename)
+        for values in (stage_access,pending_stage_access):
+            for key in tuple(values):
+                if key[0]==file:
+                    values.pop(key,None)
+        closed_access.difference_update([key for key in closed_access if key[0]==file])
 
     @admin.command(name="cancel",description="Отменить этап и закрыть запись, не удаляя заявки и результаты")
     async def cancel_event(i:discord.Interaction,confirm:bool=False):
@@ -478,6 +508,142 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         organizer(i)
         await send_entrants(i,event_db(i).read(),admin_view=True)
 
+    def dm_match_text(state,match,credentials):
+        title=discord.utils.escape_markdown(state["title"])
+        addr,pw=credentials
+        label="Final / Финал" if match=="FINAL" else f"Group / Группа {match}"
+        when=state.get("schedule",{}).get(match)
+        join=state.get("join_schedule",{}).get(match) or (when-600 if when else None)
+        timing=(f"<t:{when}:D>\n<t:{join}:t> — Join & warm up / Вход и разминка\n"
+                f"<t:{when}:t> — Match starts / Начало матча" if when else
+                "See Schedule in Discord / Точное время появится в расписании Discord")
+        return (f"**ARENA1 FFA · {title} · {label}**\n{timing}\n"
+                f"Server / Сервер: `{addr}`\nPassword / Пароль: `{pw}`\n\n"
+                f"Quake Live console / Консоль Quake Live:\n`/password {pw}`\n`/connect {addr}`\n\n"
+                f"Join as a player. After warm-up, press Ready; the match starts when all players are ready.\n"
+                f"Зайди как игрок. После разминки нажми Ready: матч начнётся, когда готовы все игроки.\n"
+                f"Do not share or stream the password. / Не пересылай пароль и не показывай его на стриме.")
+
+    async def send_stage_dms(i,stage,state,matches=None):
+        channel=state.get("announcement_channel")
+        if (not channel or event_channel(i)!=channel or channel in test_channels
+                or getattr(i,"channel_id",None) in test_channels
+                or state.get("phase") not in ("groups","final") or not state.get("announcement_message")
+                or common_key(stage,state) not in stage_access):
+            return ""
+        sent=failed=0
+        message_id=state["announcement_message"]
+        for match,players in state.get("groups",{}).items():
+            if (matches is not None and match not in matches) or match in state.get("results",{}):
+                continue
+            for uid in players:
+                fresh=stage.read()
+                if fresh.get("announcement_message")!=message_id or common_key(stage,fresh) not in stage_access:
+                    return dm_counts(sent,failed)
+                credentials=match_credentials(stage,fresh,match,uid)
+                if not credentials or not stage.claim_match_dm(message_id,match,uid):
+                    continue
+                try:
+                    recipient=client.get_user(int(uid)) or await client.fetch_user(int(uid))
+                    fresh=stage.read()
+                    # Recheck after an awaited lookup in case the roster or stage changed.
+                    if (fresh.get("announcement_message")!=message_id or fresh.get("phase") not in ("groups","final")
+                            or common_key(stage,fresh) not in stage_access or match in fresh.get("results",{})
+                            or uid not in fresh.get("groups",{}).get(match,[]) or uid in fresh.get("reserve",[])):
+                        continue
+                    credentials=match_credentials(stage,fresh,match,uid)
+                    if not credentials:
+                        continue
+                    await recipient.send(dm_match_text(fresh,match,credentials),allowed_mentions=discord.AllowedMentions.none())
+                    sent+=1
+                except (discord.HTTPException,asyncio.TimeoutError,OSError):
+                    failed+=1
+        return dm_counts(sent,failed)
+
+    def dm_counts(sent,failed):
+        if not(sent or failed):
+            return ""
+        return (f"\nЛичные сообщения: отправлено {sent}, недоступно {failed}. "
+                "Игроки могут получить данные командой /ffa connect.")
+
+    @admin.command(name="stage-access",description="Передать реальный адрес и пароль игрового сервера для личной рассылки")
+    async def prepare_stage_access(i:discord.Interaction):
+        organizer(i)
+        stage=event_db(i);s=stage.read();channel=event_channel(i)
+        require(channel not in test_channels and getattr(i,"channel_id",None) not in test_channels,
+                "В тестовых каналах личная рассылка выключена.")
+        require(s.get("announcement_channel")==channel and s.get("announcement_message")
+                and s.get("phase") in ("registration","checkin","groups","final"),"Выбери опубликованный активный этап.")
+        message_id=s["announcement_message"]
+
+        owner=str(i.user.id)
+        key=common_key(stage,s)
+
+        def active_state(k):
+            require(str(k.user.id)==owner,"Эта форма открыта другим организатором.")
+            organizer(k)
+            current=stage.read()
+            require(event_db(k) is stage and getattr(k,"channel_id",None) not in test_channels
+                    and current.get("announcement_message")==message_id
+                    and current.get("announcement_channel")==channel
+                    and current.get("phase") in ("registration","checkin","groups","final"),
+                    "Этап изменился. Открой форму заново.")
+            return current
+
+        class ConfirmStagePassword(discord.ui.View):
+            def __init__(self,proposal):
+                super().__init__(timeout=300)
+                self.proposal=proposal
+
+            async def on_timeout(self):
+                if pending_stage_access.get(key) is self.proposal:
+                    pending_stage_access.pop(key,None)
+
+            @discord.ui.button(label="Пароль установлен",style=discord.ButtonStyle.success)
+            async def installed(self,j,button):
+                async def save(k):
+                    current=active_state(k)
+                    require(pending_stage_access.get(key) is self.proposal,"Подтверждение устарело. Открой форму заново.")
+                    pending_stage_access.pop(key)
+                    stage_access[key]=self.proposal
+                    self.stop()
+                    await k.response.edit_message(content="Пароль подтверждён. Готовлю личные сообщения для назначенных игроков.",
+                                                  view=None)
+                    counts=await send_stage_dms(k,stage,current)
+                    await reply(k,"Общий доступ включён до перезапуска. "
+                                "Доступ конкретного матча имеет приоритет; уже высланные сообщения не повторяются."+counts)
+                await button_action(j,in_stage,channel,save)
+
+        class StageAccessModal(discord.ui.Modal,title="Доступ к игровому серверу"):
+            address=discord.ui.TextInput(label="Игровой сервер host:port",max_length=100)
+            password=discord.ui.TextInput(label="Текущий пароль игрового сервера",max_length=50)
+
+            def __init__(self):
+                super().__init__()
+                previous=pending_stage_access.get(key) or stage_access.get(key)
+                if previous:
+                    self.address.default=previous[0]
+
+            async def on_submit(self,j):
+                async def preview(k):
+                    active_state(k)
+                    a,pw=self.address.value.strip(),self.password.value.strip()
+                    require(valid_credentials(a,pw),"Проверь адрес и пароль. Пароль: 4–50 знаков без пробелов.")
+                    # Credentials already belong to the game server. Do not echo them to the organizer.
+                    proposal=(a,pw)
+                    pending_stage_access[key]=proposal
+                    # Disable the common fallback while the organizer may be changing the real password.
+                    stage_access.pop(key,None)
+                    await k.response.send_message(
+                        f"Игровой сервер: `{a}`. "
+                        "Убедись, что введённый пароль уже установлен на игровом сервере, "
+                        "и нажми «Пароль установлен». До подтверждения бот не отправит пароль.",
+                        view=ConfirmStagePassword(proposal),ephemeral=True)
+
+                await button_action(j,in_stage,channel,preview)
+
+        await i.response.send_modal(StageAccessModal())
+
     @admin.command(name="draw",description="Провести жеребьёвку после check-in; код и квоты автоматически")
     async def draw(i:discord.Interaction):
         organizer(i);s=event_db(i).read()
@@ -501,6 +667,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             await reply(i,warning)
         state=event_db(i).read()
         await send_lines(i,note+f"\nКод жеребьёвки: `{state['seed']}`",groups_text(state).splitlines())
+        delivered=await send_stage_dms(i,event_db(i),state)
+        if delivered:
+            await reply(i,delivered.strip())
 
     @admin.command(name="schedule",description="Назначить время матча: YYYY-MM-DD HH:MM UTC")
     async def schedule(i:discord.Interaction,match:str,starts_utc:str):
@@ -515,7 +684,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     @admin.command(name="substitute",description="До начала матча заменить неявившегося следующим из резерва")
     async def substitute(i:discord.Interaction,match:str,withdrawn:discord.Member):
         organizer(i);k=match.strip().upper()
-        require(access_key(i,k) not in access,"Сначала закрой выдачу пароля и смени пароль на сервере.")
+        state=event_db(i).read()
+        require(all(not match_credentials(event_db(i),state,k,uid) for uid in state.get("groups",{}).get(k,[])),
+                "Сначала закрой выдачу пароля и смени пароль на сервере.")
         uid=event_db(i).substitute(k,str(withdrawn.id))
         await reply(i,f"Состав обновлён: {nick(event_db(i).read(),uid)} вошёл из резерва. Опубликуй изменения отдельно.")
 
@@ -534,9 +705,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
                     state=event_db(j).read()
                     require(match in state.get("groups",{}) and match not in state["results"],"Матч уже закрыт.")
                     a=self.address.value.strip();pw=self.password.value.strip()
-                    require(re.fullmatch(r"[a-zA-Z0-9.-]+:[0-9]{1,5}",a) and 1<=int(a.rsplit(":",1)[1])<=65535
-                            and re.fullmatch(r"[A-Za-z0-9_.!+-]{4,50}",pw),"Проверь адрес и пароль. Пароль: 4–50 знаков без пробелов.")
+                    require(valid_credentials(a,pw),"Проверь адрес и пароль. Пароль: 4–50 знаков без пробелов.")
                     access[access_key(j,match)]=(a,pw)
+                    closed_access.discard(access_key(j,match))
                     await reply(j,"Адрес и пароль доступны только допущенным через /ffa connect.")
                 except RuleError as e:
                     await reply(j,str(e))
@@ -544,7 +715,12 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
 
     @admin.command(name="access-close",description="Закрыть выдачу пароля матча")
     async def close_access(i:discord.Interaction,match:str):
-        organizer(i);access.pop(access_key(i,match.strip().upper()),None);await reply(i,"Выдача закрыта. На игровом сервере меняй пароль отдельно.")
+        organizer(i); match=match.strip().upper()
+        require(match in event_db(i).read().get("groups",{}),"Матч не найден.")
+        key=access_key(i,match)
+        access.pop(key,None)
+        closed_access.add(key)
+        await reply(i,"Выдача закрыта. На игровом сервере меняй пароль отдельно.")
 
     @admin.command(name="match",description="Посмотреть нумерованный состав конкретного матча")
     async def show_match(i:discord.Interaction,match:str):
@@ -562,9 +738,16 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         event_db(i).score(k,[roster[n] for n in positions],proof);access.pop(access_key(i,k),None)
         s=event_db(i).read()
         msg="Места утверждены."
-        if s["phase"]=="final" and k!="FINAL":msg+=" Состав финала готов."
-        if s["phase"]=="done":msg+=f" Победитель: {nick(s,s['winner'])}."
+        formed_final=s["phase"]=="final" and k!="FINAL"
+        if formed_final:msg+=" Состав финала готов."
+        if s["phase"]=="done":
+            clear_event_access(event_db(i))
+            msg+=f" Победитель: {nick(s,s['winner'])}."
         await reply(i,msg)
+        if formed_final:
+            delivered=await send_stage_dms(i,event_db(i),s,{"FINAL"})
+            if delivered:
+                await reply(i,delivered.strip())
 
     @admin.command(name="publish",description="Опубликовать составы или результаты в текущем канале без личных данных")
     async def publish(i:discord.Interaction,results:bool=False):
@@ -999,6 +1182,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             self.attendance.disabled=phase!="registration"
             self.seeding.disabled=not checkin_expired(stage)
             self.timing.disabled=phase not in ("groups","final")
+            self.prepare_access.disabled=not has_post or channel_id in test_channels or phase not in ("registration","checkin","groups","final")
             self.stop_stage.disabled=phase not in ("registration","checkin","groups","final")
             self.archive_stage.disabled=phase not in ("done","cancelled")
             if channels:
@@ -1043,6 +1227,10 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         @discord.ui.button(label="Назначить матч",style=discord.ButtonStyle.secondary,row=2)
         async def timing(self,i,button):
             await self.operate(i,show_form,lambda:ScheduleForm(self.channel_id),True)
+
+        @discord.ui.button(label="Сервер и пароль этапа",style=discord.ButtonStyle.secondary,row=4)
+        async def prepare_access(self,i,button):
+            await self.operate(i,prepare_stage_access.callback)
 
         async def ask_to_confirm(self,i,operation,action):
             async def ask(j):
