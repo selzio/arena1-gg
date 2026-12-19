@@ -85,6 +85,16 @@ let lang=document.documentElement.lang==="en"?"en":"ru", data=null, state="loadi
 function el(t,s,c){const n=document.createElement(t);if(s!==undefined)n.textContent=s;if(c)n.className=c;return n}
 function url(id){const p=new URLSearchParams({lang});if(id!==undefined)p.set("stage",id);return "/tournaments/?"+p}
 function link(s,href,c){const a=el("a",s,c);a.href=href;return a}
+function checkinWindow(e){
+ if(!["registration","checkin"].includes(e.phase)||!Number.isFinite(e.checkin_until))return "";
+ const end=new Date(e.checkin_until*1000), start=new Date(e.checkin_opens*1000);
+ if(!Number.isFinite(end.getTime()))return "";
+ const fmt=new Intl.DateTimeFormat(lang,{day:"numeric",month:"long",hour:"2-digit",minute:"2-digit"});
+ const range=Number.isFinite(e.checkin_opens)&&start<end
+   ? (typeof fmt.formatRange==="function"?fmt.formatRange(start,end):fmt.format(start)+" – "+fmt.format(end))
+   : (lang==="ru"?"до ":"until ")+fmt.format(end);
+ return (lang==="ru"?"Чек-ин: ":"Check-in: ")+range;
+}
 function date(s,t){return typeof s==="number"&&Number.isFinite(s)&&Math.abs(s)<8.64e12 ? new Intl.DateTimeFormat(lang,{dateStyle:"long",timeStyle:"short"}).format(new Date(s*1000))+" · "+Intl.DateTimeFormat().resolvedOptions().timeZone:t.date}
 function list(items,c){const n=el(c==="score"?"ol":"ul",undefined,c);for(const v of Array.isArray(items)?items:[])if(typeof v==="string")n.append(el("li",v));return n}
 
@@ -139,6 +149,7 @@ function stageContent(e,t,detail=false){
    box.append(el(detail?"h4":"h5",g.code==="FINAL"?t.final:t.group+" "+g.code),el("p",date(g.starts,t),"muted"),list(g.players,"chips"),el("p",t.results,"results-label"),results.children.length?results:el("p",t.pending,"muted"));grid.append(box);
  }
  if(detail){schedule.id="schedule";schedule.style.scrollMarginTop="8rem"}
+ if(detail){const window=checkinWindow(e);if(window)schedule.append(el("p",window,"muted"))}
  schedule.append(grid.children.length?grid:el("p",t.nogroups,"muted"));frag.append(schedule);return frag
 }
 const footerText={
@@ -179,6 +190,7 @@ function render(){renderFooter();const t=i[lang];document.title=t.title+" · ARE
      const details=el("details",undefined,"stage-tile");details.dataset.stage=e.id;details.open=opened.has(e.id)?opened.get(e.id):!past&&j===0;
      const heading=el("summary",undefined,"stage-toggle");
      const label=el("h3",undefined,"stage-label");label.append(el("span",phase(e,t),"tag"),el("strong",copyField(e,"title")),el("span",date(e.starts,t),"muted"));
+     const checkin=checkinWindow(e);if(checkin)label.append(el("span",checkin,"muted"));
      heading.append(label);const shot=stageMapImage(e,lang,"stage-map-thumb");if(shot)heading.append(shot);
      const panel=el("div",undefined,"stage-panel");panel.append(stageContent(e,t));details.append(heading,panel);stack.append(details);
    });
