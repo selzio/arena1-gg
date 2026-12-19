@@ -132,7 +132,7 @@ async def sync_morning_checkins_once(client, guild_id, stages, refresh_announcem
             log.warning("Morning check-in synchronization failed (%s)",type(e).__name__)
 
 
-def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=None, public_channels=()):
+def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=None, public_channels=(), test_channels=()):
     from sys import path
     path.insert(0,str(BASE.parent/"ffa-seeding"))
     from server import qlstats
@@ -147,6 +147,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     announcement_lock=asyncio.Lock()
     channel_databases=channel_databases or {}
     public_channels=set(public_channels)
+    test_channels=set(test_channels)
+    require(not test_channels & public_channels,"Тестовые каналы не могут быть публичными.")
+    require(test_channels <= channel_databases.keys(),"Тестовому каналу нужна отдельная база этапа.")
     public_stages={cid:stage for cid,stage in channel_databases.items() if cid in public_channels}
     primary_channel=db.read().get("announcement_channel")
     if primary_channel in public_channels:
@@ -475,9 +478,11 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         ids=[p["steam"] for p in sorted(s["players"].values(),key=lambda v:v["priority"]) if p["checked"]][:s["cap"]]
         await i.response.defer(ephemeral=True)
         try:
-            items=await asyncio.to_thread(qlstats,ids) if len(ids)>8 else []
+            test_stage=event_channel(i) in test_channels
+            items=await asyncio.to_thread(qlstats,ids) if len(ids)>8 and not test_stage else []
             ratings={v["id"]:v["elo"] for v in items if v["games"]>=5}
-            note=f"Публичный FFA Elo есть у {len(ratings)} из {len(ids)}."
+            note=("Тестовый этап: жеребьёвка без запроса рейтингов." if test_stage
+                  else f"Публичный FFA Elo есть у {len(ratings)} из {len(ids)}.")
         except (OSError,ValueError,RuntimeError):
             ratings={};note="QLStats недоступен: игроки распределены без рейтингов."
         except Exception:
@@ -1155,15 +1160,18 @@ def main():
     if profiles:
         Path(profiles).parent.mkdir(parents=True,exist_ok=True)
     primary=Tournament(path,profiles)
+    test_channels={int(raw.strip()) for raw in os.getenv("ARENA1_TEST_CHANNELS","").split(",") if raw.strip()}
     channels={}
     for raw in os.getenv("ARENA1_STAGE_CHANNELS","").split(","):
         raw=raw.strip()
         if raw:
             channel_id=int(raw)
-            channels[channel_id]=Tournament(path.with_name(f"stage-{channel_id}.sqlite3"),primary.profiles)
+            channel_profiles=(path.with_name(f"test-profiles-{channel_id}.sqlite3") if channel_id in test_channels
+                              else primary.profiles)
+            channels[channel_id]=Tournament(path.with_name(f"stage-{channel_id}.sqlite3"),channel_profiles)
     public_file=os.getenv("ARENA1_PUBLIC_FEED_PATH")
     public_channels={int(raw.strip()) for raw in os.getenv("ARENA1_PUBLIC_CHANNELS","").split(",") if raw.strip()}
-    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID","0")),primary,channels,public_file,public_channels)
+    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID","0")),primary,channels,public_file,public_channels,test_channels)
     bot.run(token)
 
 if __name__=="__main__":
