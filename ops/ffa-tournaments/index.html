@@ -130,6 +130,7 @@ function stageContent(e,t,detail=false){
  if(detail){const shot=stageMapImage(e,lang,"stage-map-detail");if(shot)info.prepend(shot)}
  frag.append(info);
  const roster=list(e.players,"chips"), people=section(t.players,detail?"h3":"h4");
+ if(detail){people.id="players";people.style.scrollMarginTop="8rem"}
  people.append(roster.children.length?roster:el("p",t.noPlayers,"muted"));frag.append(people);
  const schedule=section(t.groups+" / "+(lang==="ru"?"Расписание и результаты":"Schedule and results"),detail?"h3":"h4"), grid=el("div",undefined,"grid");
  for(const g of Array.isArray(e.groups)?e.groups:[]){
@@ -137,6 +138,7 @@ function stageContent(e,t,detail=false){
    const box=el("article",undefined,"group"),results=list(g.results,"score");
    box.append(el(detail?"h4":"h5",g.code==="FINAL"?t.final:t.group+" "+g.code),el("p",date(g.starts,t),"muted"),list(g.players,"chips"),el("p",t.results,"results-label"),results.children.length?results:el("p",t.pending,"muted"));grid.append(box);
  }
+ if(detail){schedule.id="schedule";schedule.style.scrollMarginTop="8rem"}
  schedule.append(grid.children.length?grid:el("p",t.nogroups,"muted"));frag.append(schedule);return frag
 }
 const footerText={
@@ -150,6 +152,15 @@ function renderFooter(){
  for(const node of footer.querySelectorAll("[data-footer-nav]"))node.setAttribute("aria-label",text[node.dataset.footerNav]);
  for(const node of footer.querySelectorAll("[data-path]"))node.href=node.dataset.path+"?lang="+lang+(node.dataset.anchor?"#"+node.dataset.anchor:"");
 }
+let scrolledAnchor="";
+function scrollStageSection(){
+ const anchor=location.hash.slice(1);
+ if(anchor!==scrolledAnchor&&["players","schedule"].includes(anchor)){
+   const target=document.getElementById(anchor);
+   if(target){scrolledAnchor=anchor;target.scrollIntoView({block:"start"})}
+ }
+}
+window.addEventListener("hashchange",()=>{scrolledAnchor="";scrollStageSection()});
 function render(){renderFooter();const t=i[lang];document.title=t.title+" · ARENA1";document.getElementById("heading").textContent=t.title;document.getElementById("lede").textContent=t.lede;
  for(const entry of view.querySelectorAll("details[data-stage]"))opened.set(entry.dataset.stage,entry.open);
  view.replaceChildren();
@@ -158,7 +169,7 @@ function render(){renderFooter();const t=i[lang];document.title=t.title+" · ARE
  if(stage!==null){
    view.append(link(t.back,url(),"nav"));
    const e=events.find(v=>v.id===stage);if(!e){view.append(el("p",t.missing));return}
-   document.title=copyField(e,"title")+" · ARENA1";view.append(stageContent(e,t,true));return
+   document.title=copyField(e,"title")+" · ARENA1";view.append(stageContent(e,t,true));requestAnimationFrame(scrollStageSection);return
  }
  const priority={live:0,running:0,groups:0,final:0,checkin:1,registration:2,scheduled:3,published:3,draft:4};
  for(const [past,title,empty] of [[false,t.active,t.noActive],[true,t.archive,t.noArchive]]){
@@ -174,7 +185,7 @@ function render(){renderFooter();const t=i[lang];document.title=t.title+" · ARE
    block.append(stack.children.length?stack:el("p",empty,"muted"));view.append(block)
  }
 }
-window.addEventListener("arena1:language",e=>{if(e.detail!=="ru"&&e.detail!=="en")return;lang=e.detail;history.replaceState({}, "",url(stage===null?undefined:stage));render()});
+window.addEventListener("arena1:language",e=>{if(e.detail!=="ru"&&e.detail!=="en")return;lang=e.detail;history.replaceState({}, "",url(stage===null?undefined:stage)+location.hash);render()});
 render();
 let previous="";
 async function refresh(){try{const r=await fetch("/tournaments/data.json",{cache:"no-store",headers:{Accept:"application/json"}});if(!r.ok)throw Error();const v=await r.json();if(!v||!Array.isArray(v.events))throw Error();const fingerprint=JSON.stringify(v.events),changed=state!=="ready"||fingerprint!==previous;data=v;state="ready";previous=fingerprint;if(changed)render();else status.textContent=(!Number.isFinite(v.updated_at)||Date.now()/1000-v.updated_at>86400)?i[lang].stale:""}catch{if(!data){state="error";render()}}}
