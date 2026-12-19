@@ -85,6 +85,19 @@ def has_organizer_access(interaction, organizer_role):
     )
 
 
+def tournament_ping(text):
+    # Only the explicit prefix can notify; organizer copy/player nicknames cannot.
+    return "@everyone\n"+discord.utils.escape_mentions(text),discord.AllowedMentions(
+        everyone=True,users=False,roles=False,replied_user=False)
+
+
+def checkin_notice(guild_id,channel_id,message_id,deadline):
+    post=f"https://discord.com/channels/{guild_id}/{channel_id}/{message_id}"
+    return (f"**ARENA1 FFA · Check-in открыт / Check-in is open**\n"
+            f"Подтверди участие до <t:{deadline}:F> кнопкой в [анонсе]({post}) или через `/ffa checkin`.\n"
+            f"Confirm by <t:{deadline}:F> in the [announcement]({post}) or use `/ffa checkin`.")
+
+
 async def sync_morning_checkins_once(client, guild_id, stages, refresh_announcement):
     """Only inspect DBs mapped to configured public tournament channels."""
     for channel_id,stage in stages.items():
@@ -107,12 +120,9 @@ async def sync_morning_checkins_once(client, guild_id, stages, refresh_announcem
             deadline=stage.claim_morning_checkin_notice(channel_id,message_id)
             if deadline is None or time.time()>=deadline:
                 continue
-            post=f"https://discord.com/channels/{guild_id}/{channel_id}/{message_id}"
-            text=(f"**ARENA1 FFA · Check-in открыт / Check-in is open**\n"
-                  f"Подтверди участие до <t:{deadline}:F> кнопкой в [анонсе]({post}) или через `/ffa checkin`.\n"
-                  f"Confirm by <t:{deadline}:F> in the [announcement]({post}) or use `/ffa checkin`.")
+            text,mentions=tournament_ping(checkin_notice(guild_id,channel_id,message_id,deadline))
             try:
-                await channel.send(text,nonce=f"ci-{message_id}",allowed_mentions=discord.AllowedMentions.none())
+                await channel.send(text,nonce=f"ci-{message_id}",allowed_mentions=mentions)
             except Exception as e:
                 # A Discord timeout may follow a successful send. A durable claim
                 # avoids repeating a public notification after restart or timeout.
@@ -185,13 +195,28 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         text=str(error)
         return player_errors.get(text,text) if en(i) else text
 
-    async def reply(i, message, *, private=True):
+    async def reply(i, message, *, private=True, mentions=None):
         if len(message)>1900:
             message=message[:1885]+"\n…"
+        options={"ephemeral":private}
+        if mentions is not None:
+            options["allowed_mentions"]=mentions
         if i.response.is_done():
-            await i.followup.send(message, ephemeral=private)
+            await i.followup.send(message,**options)
         else:
-            await i.response.send_message(message,ephemeral=private)
+            await i.response.send_message(message,**options)
+
+    async def public_stage_notice(state,text):
+        cid=state.get("announcement_channel")
+        if not (public_file and cid in public_channels and state.get("announcement_message")):
+            return None
+        try:
+            channel=client.get_channel(cid) or await client.fetch_channel(cid)
+            text,mentions=tournament_ping(text)
+            await channel.send(text,allowed_mentions=mentions)
+        except (discord.HTTPException, OSError, asyncio.TimeoutError):
+            return "Discord не подтвердил уведомление в канале турниров."
+        return None
 
     def member(i):
         require(i.guild_id==guild_id and isinstance(i.user,discord.Member),"Команда доступна на сервере ARENA1.")
@@ -355,6 +380,8 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         clear_event_access(stage)
         await i.response.defer(ephemeral=True)
         warning=await refresh_announcement(stage)
+        notification=await public_stage_notice(s,f"**{title}** · Этап отменён / Stage cancelled.")
+        warning="\n".join(x for x in (warning,notification) if x)
         await reply(i,f"Этап **{title}** отменён. Запись и check-in закрыты; данные сохранены."
                     +("\n"+warning if warning else ""))
 
@@ -412,6 +439,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         await i.response.defer(ephemeral=True)
         warning=await refresh_announcement(event_db(i))
         s=event_db(i).read()
+        notification=await public_stage_notice(s,checkin_notice(
+            guild_id,s.get("announcement_channel"),s.get("announcement_message"),d))
+        warning="\n".join(x for x in (warning,notification) if x)
         line=("В анонсе появилась кнопка «Подтвердить участие»." if s.get("announcement_message") and not warning
               else "Игроки могут подтвердить участие через /ffa checkin.")
         await reply(i,f"Check-in открыт до <t:{d}:F>. {line}"+("\n"+warning if warning else ""))
@@ -521,7 +551,13 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         for block in msg.split("\n\n"):
             if chunks and len(chunks[-1])+len(block)<1850: chunks[-1]+="\n\n"+block
             else:chunks.append(block)
-        for ch in chunks:await reply(i,ch,private=False)
+        is_official=bool(public_file and getattr(i,"channel_id",None)==s.get("announcement_channel")
+                         and s.get("announcement_channel") in public_channels)
+        for n,ch in enumerate(chunks):
+            mentions=discord.AllowedMentions.none()
+            if n==0 and is_official:
+                ch,mentions=tournament_ping(ch)
+            await reply(i,ch,private=False,mentions=mentions)
 
     async def button_action(i, callback, *args):
         try:
@@ -771,8 +807,12 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             stage=event_db(i)
             s=stage.prepare_announcement(title,starts,description,channel.id,title_en=title_en,description_en=description_en,map_name=map_name)
             try:
-                post=await channel.send(announcement_content(s),view=announcement_view(s),embed=announcement_embed(s,channel),
-                                        allowed_mentions=discord.AllowedMentions.none())
+                content=announcement_content(s)
+                mentions=discord.AllowedMentions.none()
+                if public_file and channel.id in public_channels:
+                    content,mentions=tournament_ping(content)
+                post=await channel.send(content,view=announcement_view(s),embed=announcement_embed(s,channel),
+                                        allowed_mentions=mentions)
             except (discord.Forbidden,discord.NotFound):
                 await reply(i,"Анонс не отправлен: у бота нет доступа к каналу. Проверь права, затем повтори /ffa-admin open здесь.");return
             except discord.HTTPException:

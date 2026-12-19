@@ -133,7 +133,8 @@ class Rules(unittest.TestCase):
                 await sync_morning_checkins_once(client,121,stages,refresh)
                 channel.send.assert_awaited_once()
                 self.assertIn(f"<t:{start-300}:F>",channel.send.await_args.args[0])
-                self.assertFalse(channel.send.await_args.kwargs["allowed_mentions"].everyone)
+                self.assertTrue(channel.send.await_args.kwargs["allowed_mentions"].everyone)
+                self.assertTrue(channel.send.await_args.args[0].startswith("@everyone\n"))
                 self.assertIn("morning_notice_claimed",self.db.read())
                 restarted={channel_id:Tournament(self.path),987:manual}
                 await sync_morning_checkins_once(client,121,restarted,refresh)
