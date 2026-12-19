@@ -5,16 +5,19 @@ import sys
 import tempfile
 
 REPL = [
+    ('view.append(stageContent(e,t,true));requestAnimationFrame(scrollStageSection);', 'const card=el("article",undefined,"stage-tile");const panel=el("div",undefined,"stage-panel");panel.append(stageContent(e,t,true));card.append(panel);view.append(card);requestAnimationFrame(scrollStageSection);'),
     ('people.append(roster.children.length?', 'if(detail){people.id="players";people.style.scrollMarginTop="8rem"}\n people.append(roster.children.length?'),
     ('schedule.append(grid.children.length?', 'if(detail){schedule.id="schedule";schedule.style.scrollMarginTop="8rem"}\n schedule.append(grid.children.length?'),
     ('function render(){', 'let scrolledAnchor="";\nfunction scrollStageSection(){\n const anchor=location.hash.slice(1);\n if(anchor!==scrolledAnchor&&["players","schedule"].includes(anchor)){\n   const target=document.getElementById(anchor);\n   if(target){scrolledAnchor=anchor;target.scrollIntoView({block:"start"})}\n }\n}\nwindow.addEventListener("hashchange",()=>{scrolledAnchor="";scrollStageSection()});\nfunction render(){'),
-    ('view.append(stageContent(e,t,true));','view.append(stageContent(e,t,true));requestAnimationFrame(scrollStageSection);'),
+    ('view.append(stageContent(e,t,true));','const card=el("article",undefined,"stage-tile");const panel=el("div",undefined,"stage-panel");panel.append(stageContent(e,t,true));card.append(panel);view.append(card);requestAnimationFrame(scrollStageSection);'),
     ('url(stage===null?undefined:stage));render()', 'url(stage===null?undefined:stage)+location.hash);render()'),
 ]
 
 def patched(s):
     for old, new in REPL:
         if s.count(new)==1:
+            continue
+        if old.startswith("view.append(stageContent") and "requestAnimationFrame" in old and old not in s:
             continue
         if s.count(old)!=1:
             raise ValueError(f'Unexpected stage markup: {old}')

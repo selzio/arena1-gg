@@ -169,7 +169,7 @@ function render(){renderFooter();const t=i[lang];document.title=t.title+" · ARE
  if(stage!==null){
    view.append(link(t.back,url(),"nav"));
    const e=events.find(v=>v.id===stage);if(!e){view.append(el("p",t.missing));return}
-   document.title=copyField(e,"title")+" · ARENA1";view.append(stageContent(e,t,true));requestAnimationFrame(scrollStageSection);return
+   document.title=copyField(e,"title")+" · ARENA1";const card=el("article",undefined,"stage-tile");const panel=el("div",undefined,"stage-panel");panel.append(stageContent(e,t,true));card.append(panel);view.append(card);requestAnimationFrame(scrollStageSection);return
  }
  const priority={live:0,running:0,groups:0,final:0,checkin:1,registration:2,scheduled:3,published:3,draft:4};
  for(const [past,title,empty] of [[false,t.active,t.noActive],[true,t.archive,t.noArchive]]){
