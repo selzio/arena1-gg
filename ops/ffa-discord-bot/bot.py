@@ -267,14 +267,22 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             f"Заявка сохранена: {shown}. {source} {next_step} Заявка не гарантирует место.",
             f"Registration saved: {shown}. {source} {next_step} Registration does not guarantee a spot."))
 
-    @player.command(name="register",description="Подать заявку по ссылке Steam или SteamID64")
-    async def register(i:discord.Interaction,steam:str):
+    @player.command(name="register",description="Записаться; Steam нужен только при первой заявке")
+    async def register(i:discord.Interaction,steam:str|None=None):
         uid=member(i)
-        require(registration_open(event_db(i).read()),"Регистрация закрыта.")
+        stage=event_db(i)
+        require(registration_open(stage.read()),"Регистрация закрыта.")
+        saved,bound=stage.player_profile(uid)
+        if not steam:
+            if not bound:
+                await i.response.send_modal(RegistrationForm(uid,en(i)))
+                return
+            await i.response.defer(ephemeral=True)
+            await save_registration(i,bound)
+            return
         await i.response.defer(ephemeral=True)
         sid,profile_name=await lookup_steam_profile(steam)
         require(sid,"Steam не подтвердил короткую ссылку. Пришли ссылку /profiles/… с числовым ID или SteamID64.")
-        saved,_=event_db(i).player_profile(uid)
         if not profile_name and not saved:
             await i.followup.send(
                 local(i,"Steam не отдал имя, и сохранённого ника ещё нет. Укажи игровой ник, чтобы завершить заявку.",
@@ -712,10 +720,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
 
         @discord.ui.button(label="Записаться",style=discord.ButtonStyle.primary,custom_id="arena1:ffa:v1:register")
         async def registration(self,i,button):
-            async def registration_form(j):
-                uid=member(j)
-                await j.response.send_modal(RegistrationForm(uid,en(j)))
-            await button_action(i,registration_form)
+            await button_action(i,register.callback)
 
         @discord.ui.button(label="Подтвердить участие",style=discord.ButtonStyle.success,custom_id="arena1:ffa:v1:checkin")
         async def attendance(self,i,button):

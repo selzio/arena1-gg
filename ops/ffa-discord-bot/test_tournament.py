@@ -279,10 +279,11 @@ class Rules(unittest.TestCase):
                 self.assertIn(f"<t:{starts}:F>",i.response.send_message.await_args.args[0])
                 self.assertTrue(i.response.send_message.await_args.kwargs["ephemeral"])
                 await buttons["Записаться"].callback(i)
-                self.assertEqual(i.response.send_modal.await_args.args[0].title,"Регистрация ARENA1 FFA")
+                self.assertIn("Регистрация закрыта",i.response.send_message.await_args.args[0])
                 i.locale="en-US"
                 await buttons["Записаться"].callback(i)
-                self.assertEqual(i.response.send_modal.await_args.args[0].title,"ARENA1 FFA Registration")
+                self.assertIn("Registration is closed",i.response.send_message.await_args.args[0])
+                i.response.send_modal.assert_not_called()
                 with self.assertRaises(RuleError):
                     await player.get_command("panel").callback(i,True)
                 with self.assertRaises(RuleError):
@@ -468,6 +469,34 @@ class Rules(unittest.TestCase):
                 nick_form.nickname._value="Fallback nick"
                 await nick_form.on_submit(j)
                 self.assertEqual(self.db.player_profile("2"),("Fallback nick",second))
+        asyncio.run(verify())
+
+    def test_returning_player_registers_by_button_without_a_steam_form(self):
+        import asyncio
+        from types import SimpleNamespace as NS
+        from unittest.mock import AsyncMock, Mock
+        from bot import make_bot
+        self.registrations(1)
+        later=Tournament(self.path.with_name("later.sqlite3"),self.db.profiles)
+        later.create("Second stage")
+        _,tree,guild=make_bot(121,0,self.db,{456:later})
+        player,_=tree.get_commands(guild=guild)
+        permissions=NS(manage_guild=False,administrator=False)
+        actor=NS(guild_id=121,channel_id=456,guild=NS(owner_id=99),
+                 user=NS(id=1,guild_permissions=permissions,roles=[]),permissions=permissions,
+                 response=NS(is_done=Mock(return_value=True),send_modal=AsyncMock(),
+                             defer=AsyncMock(),send_message=AsyncMock()),followup=NS(send=AsyncMock()))
+        async def verify():
+            with patch("bot.discord.Member",NS),patch("bot.lookup_steam_profile",AsyncMock()) as lookup:
+                await player.get_command("panel").callback(actor)
+                view=actor.response.send_message.await_args.kwargs["view"]
+                await next(x for x in view.children if x.label=="Записаться").callback(actor)
+                actor.response.send_modal.assert_not_called()
+                lookup.assert_not_called()
+                self.assertIn("Заявка сохранена",actor.followup.send.await_args.args[0])
+                entry=later.read()["players"]["1"]
+                self.assertEqual(entry["steam"],str(OFFSET+1))
+                self.assertFalse(entry["checked"])
         asyncio.run(verify())
 
     def test_stages_are_isolated_by_channel_but_share_profile(self):
