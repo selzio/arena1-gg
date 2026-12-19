@@ -146,7 +146,10 @@ function stageContent(e,t,detail=false){
  for(const g of Array.isArray(e.groups)?e.groups:[]){
    if(!g||typeof g.code!=="string")continue;
    const box=el("article",undefined,"group"),results=list(g.results,"score");
-   box.append(el(detail?"h4":"h5",g.code==="FINAL"?t.final:t.group+" "+g.code),el("p",date(g.starts,t),"muted"),list(g.players,"chips"),el("p",t.results,"results-label"),results.children.length?results:el("p",t.pending,"muted"));grid.append(box);
+   const entry=Number.isFinite(g.join)&&Number.isFinite(g.starts)&&g.join<g.starts;
+   box.append(el(detail?"h4":"h5",g.code==="FINAL"?t.final:t.group+" "+g.code));
+   if(entry)box.append(el("p",(lang==="ru"?"Вход и разминка: ":"Join and warm-up: ")+date(g.join,t),"muted"));
+   box.append(el("p",(entry?(lang==="ru"?"Начало матча: ":"Match starts: "):"")+date(g.starts,t),"muted"),list(g.players,"chips"),el("p",t.results,"results-label"),results.children.length?results:el("p",t.pending,"muted"));grid.append(box);
  }
  if(detail){schedule.id="schedule";schedule.style.scrollMarginTop="8rem"}
  if(detail){const window=checkinWindow(e);if(window)schedule.append(el("p",window,"muted"))}
