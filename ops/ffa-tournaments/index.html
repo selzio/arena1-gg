@@ -126,7 +126,7 @@ function stageContent(e,t,detail=false){
  const frag=document.createDocumentFragment();
  const info=summary(e,t,detail?"h2":null,"intro stage-info");
  if(!detail){info.firstElementChild.remove();info.firstElementChild.remove()} // phase and date are already in the stage header
- if(discord(e))info.append(link(e.phase==="registration"?t.signUp:e.phase==="checkin"?t.confirm:t.discord,discord(e),"cta discord"));
+ if(discord(e))info.append(link(e.phase==="registration"?t.signUp:e.phase==="checkin"?t.confirm:t.discord,e.phase==="registration"?"https://discord.gg/fGrjNUSkx":discord(e),"cta discord"));
  if(detail){const shot=stageMapImage(e,lang,"stage-map-detail");if(shot)info.prepend(shot)}
  frag.append(info);
  const roster=list(e.players,"chips"), people=section(t.players,detail?"h3":"h4");
