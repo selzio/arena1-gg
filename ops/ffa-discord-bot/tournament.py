@@ -7,6 +7,7 @@ from public_stage import MAP_CATALOG
 RULES = "FFA · 8 игроков + 8 наблюдателей · Ready всех игроков · 55 фрагов или 15 минут"
 _KEEP_MAP = object()
 DRAW = Path(__file__).with_name("draw.cjs")
+CHECKIN_LEAD_SECONDS = 5 * 60
 STAGES = ("registration", "checkin", "groups", "final", "done", "cancelled")
 
 class RuleError(ValueError):
@@ -172,8 +173,14 @@ class Tournament:
             require(s.get("announcement_message")==expected_message and expected_message,
                     "Анонс уже изменился. Открой панель заново.")
             require(s.get("phase") in ("registration","checkin"),"Анонс редактируется до жеребьёвки.")
-            require(starts>time.time(),"Дата турнира должна быть в будущем.")
-            require(not s.get("checkin_until") or starts>=s["checkin_until"],
+            now=time.time()
+            require(starts>now,"Дата турнира должна быть в будущем.")
+            deadline=s.get("checkin_until")
+            if s.get("phase")=="checkin" and s.get("automatic_checkin") and deadline and now<deadline:
+                deadline=starts-CHECKIN_LEAD_SECONDS
+                require(deadline>now,"До начала должно оставаться больше 5 минут.")
+                s["checkin_until"]=deadline
+            require(not deadline or starts>=deadline,
                     "Начало не может быть раньше дедлайна check-in.")
             require(len(description)+len(extra.get("description_en",s.get("description_en","")))<=1000,
                     "Два описания вместе должны быть не длиннее 1000 знаков.")
@@ -244,13 +251,19 @@ class Tournament:
             require(uid in s["players"], "Активной заявки нет.")
             del s["players"][uid]
 
-    def open_checkin(self, deadline):
-        require(deadline > time.time(), "Окончание check-in должно быть в будущем.")
+    def open_checkin(self, deadline=None):
+        automatic=deadline is None
         with self.transaction() as s:
             require(s.get("phase") == "registration", "Check-in можно открыть только после регистрации.")
-            require(not s.get("event_starts") or deadline <= s["event_starts"],
-                    "Закрой check-in не позже начала турнира.")
-            s.update(phase="checkin",checkin_until=deadline)
+            starts=s.get("event_starts")
+            if automatic:
+                require(type(starts) is int, "Сначала укажи дату и время старта в анонсе этапа.")
+                deadline=starts-CHECKIN_LEAD_SECONDS
+            require(deadline > time.time(), "До начала должно оставаться больше 5 минут." if automatic
+                    else "Окончание check-in должно быть в будущем.")
+            require(not starts or deadline <= starts, "Закрой check-in не позже начала турнира.")
+            s.update(phase="checkin",checkin_until=deadline,automatic_checkin=automatic)
+            return deadline
 
     def checkin(self, uid):
         with self.transaction() as s:

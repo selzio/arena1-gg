@@ -369,9 +369,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             chunk+="\n"+line
         await reply(i,chunk)
 
-    @admin.command(name="checkin",description="Закрыть запись и открыть check-in до указанного UTC")
-    async def start_checkin(i:discord.Interaction,until_utc:str):
-        organizer(i);d=utc_text(until_utc);event_db(i).open_checkin(d)
+    @admin.command(name="checkin",description="Открыть check-in до пяти минут перед стартом")
+    async def start_checkin(i:discord.Interaction):
+        organizer(i);d=event_db(i).open_checkin()
         await i.response.defer(ephemeral=True)
         warning=await refresh_announcement(event_db(i))
         s=event_db(i).read()
@@ -597,16 +597,6 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
                 await j.response.send_modal(MissingNicknameForm(self.uid,self.sid,en(j)))
             await button_action(i,show)
 
-    class CheckinForm(discord.ui.Modal,title="Открыть check-in"):
-        deadline=discord.ui.TextInput(label="Дедлайн UTC: YYYY-MM-DD HH:MM",max_length=30)
-
-        def __init__(self,channel_id):
-            super().__init__()
-            self.channel_id=channel_id
-
-        async def on_submit(self,i):
-            await button_action(i,in_stage,self.channel_id,start_checkin.callback,self.deadline.value)
-
     class DrawForm(discord.ui.Modal,title="Провести жеребьёвку"):
         seed=discord.ui.TextInput(label="Код жеребьёвки",max_length=64)
         quotas=discord.ui.TextInput(label="Квоты финала (например 4,4)",required=False,max_length=20)
@@ -669,6 +659,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         async def roster(self,i,button):
             await button_action(i,participants.callback)
 
+    def checkin_expired(state):
+        return state.get("phase")=="checkin" and time.time()>=state["checkin_until"]
+
     def announcement_content(s):
         name=discord.utils.escape_markdown(s["title"])
         description=s["description"]
@@ -681,6 +674,8 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             "done":("The event is complete.","Этап завершён."),
             "cancelled":("This stage was cancelled.","Этап отменён."),
         }[phase]
+        if checkin_expired(s):
+            status=("Check-in is closed. Waiting for the draw.","Подтверждение участия закрыто. Ждём жеребьёвку.")
         if s.get("title_en") and s.get("description_en"):
             english=discord.utils.escape_markdown(s["title_en"])
             text=f"**EN · {english}**\n{s['description_en']}\n\n**RU · {name}**\n{description}\n\n{status[0]} / {status[1]}"
@@ -715,7 +710,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         visible={"schedule","participants"}
         if phase=="registration":
             visible.add("register")
-        elif phase=="checkin":
+        elif phase=="checkin" and not checkin_expired(s):
             visible.add("checkin")
         for item in list(view.children):
             if item.custom_id.rsplit(":",1)[-1] not in visible:
@@ -827,6 +822,10 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             lines.append(f"**{discord.utils.escape_markdown(state['title'])}** · {phase_labels[state['phase']]}")
             if state.get("event_starts"):
                 lines.append(f"Начало: <t:{state['event_starts']}:F>")
+            if state["phase"]=="checkin":
+                d=state["checkin_until"]
+                lines.append("Check-in завершён. Можно провести жеребьёвку." if checkin_expired(state)
+                             else f"Подтверждение до: <t:{d}:F>")
             players=state["players"].values()
             lines.append(f"Заявок: {len(state['players'])} · check-in: {sum(p['checked'] for p in players)}")
             if state.get("announcement_message"):
@@ -929,7 +928,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
 
         @discord.ui.button(label="Открыть check-in",style=discord.ButtonStyle.primary,row=2)
         async def attendance(self,i,button):
-            await self.operate(i,show_form,lambda:CheckinForm(self.channel_id),True)
+            await self.operate(i,start_checkin.callback)
 
         @discord.ui.button(label="Провести жеребьёвку",style=discord.ButtonStyle.primary,row=2)
         async def seeding(self,i,button):
@@ -1019,10 +1018,37 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     async def wait_before_website_sync():
         await client.wait_until_ready()
 
+    closed_posts={}
+    @tasks.loop(seconds=15)
+    async def sync_closed_checkins():
+        for stage in [db,*channel_databases.values()]:
+            state=stage.read()
+            channel=state.get("announcement_channel")
+            message=state.get("announcement_message")
+            if not checkin_expired(state) or not state.get("automatic_checkin") or not channel or not message:
+                closed_posts.pop(stage.filename,None)
+                continue
+            key=(channel,message,state["checkin_until"])
+            if closed_posts.get(stage.filename)==key:
+                continue
+            try:
+                warning=await refresh_announcement(stage)
+                if not warning:
+                    closed_posts[stage.filename]=key
+                else:
+                    log.warning("Closed check-in announcement could not be refreshed")
+            except Exception as e:
+                log.warning("Closed check-in refresh failed (%s)",type(e).__name__)
+
+    @sync_closed_checkins.before_loop
+    async def wait_before_checkin_sync():
+        await client.wait_until_ready()
+
     async def setup_hook():
         client.add_view(PlayerPanel())
         await tree.sync(guild=guild)
         sync_steam_names.start()
+        sync_closed_checkins.start()
         if public_file and public_stages:
             sync_public_website.start()
     client.setup_hook=setup_hook

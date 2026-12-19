@@ -50,6 +50,36 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.db.read()["winner"],"33")
         with self.assertRaises(RuleError):self.db.score("FINAL",s["groups"]["FINAL"],"overwrite")
 
+    def test_automatic_checkin_deadline_and_reschedule(self):
+        now=int(time.time())
+        with patch("tournament.time.time",return_value=now):
+            self.registrations(2)
+            with self.assertRaisesRegex(RuleError,"дату и время"):
+                self.db.open_checkin()
+            self.db.prepare_announcement("Test",now+600,"Synthetic",456)
+            self.db.save_announcement(456,777)
+        with patch("tournament.time.time",return_value=now+300):
+            with self.assertRaisesRegex(RuleError,"больше 5 минут"):
+                self.db.open_checkin()
+            self.assertEqual(self.db.read()["phase"],"registration")
+        with patch("tournament.time.time",return_value=now+299):
+            self.assertEqual(self.db.open_checkin(),now+300)
+            self.db.edit_announcement(777,"Test",now+1200,"Synthetic")
+            self.assertEqual(self.db.read()["checkin_until"],now+900)
+        with patch("tournament.time.time",return_value=now+899):
+            self.db.checkin("1")
+            self.db.checkin("2")
+            with self.assertRaisesRegex(RuleError,"больше 5 минут"):
+                self.db.edit_announcement(777,"Test",now+1000,"Synthetic")
+        with patch("tournament.time.time",return_value=now+900):
+            reloaded=Tournament(self.path)
+            with self.assertRaisesRegex(RuleError,"сейчас закрыт"):
+                reloaded.checkin("2")
+            reloaded.edit_announcement(777,"Test",now+1800,"Synthetic")
+            self.assertEqual(reloaded.read()["checkin_until"],now+900)
+            reloaded.draw("time-check",[])
+            self.assertEqual(reloaded.read()["phase"],"final")
+
     def test_undersubscribed(self):
         self.registrations(17)
         d=self.checked(17)
@@ -162,7 +192,7 @@ class Rules(unittest.TestCase):
                 await organizer_buttons["Открыть check-in"].callback(i)
                 self.assertIn("Только организатор",i.response.send_message.await_args.args[0])
                 await organizer_buttons["Открыть check-in"].callback(owner)
-                self.assertEqual(owner.response.send_modal.await_args.args[0].title,"Открыть check-in")
+                self.assertIn("Check-in можно открыть только после регистрации",owner.response.send_message.await_args.args[0])
                 await player.get_command("panel").callback(owner,True)
                 self.assertFalse(owner.response.send_message.await_args.kwargs["ephemeral"])
 
@@ -218,9 +248,10 @@ class Rules(unittest.TestCase):
                 self.assertIn(f"<t:{saved['event_starts']}:F>",channel.send.await_args.args[0])
                 with self.assertRaises(RuleError):
                     await admin.get_command("open").callback(actor)
-                with self.assertRaises(RuleError):
-                    await admin.get_command("checkin").callback(actor,utc(now+10000))
-                await admin.get_command("checkin").callback(actor,utc(now+3600))
+                checkin=admin.get_command("checkin")
+                self.assertEqual(checkin.parameters,[])
+                await checkin.callback(actor)
+                self.assertEqual(self.db.read()["checkin_until"],saved["event_starts"]-300)
                 channel.send.assert_awaited_once()
                 channel.get_partial_message.assert_called_once_with(777)
                 self.assertEqual(fields(post.edit.await_args.kwargs["view"]),{"checkin","schedule","participants"})
@@ -465,8 +496,17 @@ class Rules(unittest.TestCase):
                 await select.callback(i)
                 selected=i.response.edit_message.await_args.kwargs["view"]
                 buttons={getattr(x,"label",None):x for x in selected.children}
+                i.response.send_modal.reset_mock()
+                await buttons["Открыть check-in"].callback(i)
+                i.response.send_modal.assert_not_called()
+                self.assertEqual(alternate.read()["phase"],"checkin")
+                self.assertEqual(alternate.read()["checkin_until"],alternate.read()["event_starts"]-300)
+                self.assertEqual(self.db.read()["phase"],"registration")
+                await select.callback(i)
+                selected=i.response.edit_message.await_args.kwargs["view"]
+                buttons={getattr(x,"label",None):x for x in selected.children}
                 await buttons["Отменить этап"].callback(i)
-                self.assertEqual(alternate.read()["phase"],"registration")
+                self.assertEqual(alternate.read()["phase"],"checkin")
                 confirm=i.response.send_message.await_args.kwargs["view"]
                 await confirm.children[0].callback(i)
                 self.assertEqual(alternate.read()["phase"],"cancelled")
