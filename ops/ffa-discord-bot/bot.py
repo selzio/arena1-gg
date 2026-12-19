@@ -9,7 +9,7 @@ import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import tasks
-from tournament import RULES, RuleError, Tournament, morning_checkin_window, require, steam_id, utc_text
+from tournament import RULES, RuleError, Tournament, morning_checkin_window, require, steam_id, utc_text, registration_open
 from public_stage import MAP_NAMES, MAP_SCREENSHOTS, SITE_URL, public_slug, stage_map, write_public_feed
 
 log = logging.getLogger("arena1")
@@ -254,14 +254,22 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         name=event_db(i).register(uid,manual_name,sid,steam_nickname=steam_name)
         shown=discord.utils.escape_markdown(name)
         source=local(i,"Ник взят из Steam.","Nickname imported from Steam.") if steam_name else local(i,"Ник сохранён в профиле.","Nickname saved in your profile.")
+        state=event_db(i).read()
+        if state["players"][uid]["checked"]:
+            next_step=local(i,"Твой check-in сохранён.","Your check-in is still confirmed.")
+        elif state["phase"]=="checkin":
+            next_step=local(i,"Теперь нажми «Подтвердить участие» в анонсе или введи /ffa checkin.",
+                              "Now select Check in in the announcement or use /ffa checkin.")
+        else:
+            next_step=local(i,"Когда откроется check-in, подтверди участие.","Check in when it opens.")
         await reply(i,local(i,
-            f"Заявка сохранена: {shown}. {source} Когда откроется check-in, подтверди участие. Заявка не гарантирует место.",
-            f"Registration saved: {shown}. {source} Check in when it opens. Registration does not guarantee a spot."))
+            f"Заявка сохранена: {shown}. {source} {next_step} Заявка не гарантирует место.",
+            f"Registration saved: {shown}. {source} {next_step} Registration does not guarantee a spot."))
 
     @player.command(name="register",description="Подать заявку по ссылке Steam или SteamID64")
     async def register(i:discord.Interaction,steam:str):
         uid=member(i)
-        require(event_db(i).read().get("phase")=="registration","Регистрация закрыта.")
+        require(registration_open(event_db(i).read()),"Регистрация закрыта.")
         await i.response.defer(ephemeral=True)
         sid,profile_name=await lookup_steam_profile(steam)
         require(sid,"Steam не подтвердил короткую ссылку. Пришли ссылку /profiles/… с числовым ID или SteamID64.")
@@ -666,7 +674,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         async def set_missing_name(self,i,button):
             async def show(j):
                 require(member(j)==self.uid,"Эта кнопка для другого игрока.")
-                require(event_db(j).read().get("phase")=="registration","Регистрация закрыта.")
+                require(registration_open(event_db(j).read()),"Регистрация закрыта.")
                 await j.response.send_modal(MissingNicknameForm(self.uid,self.sid,en(j)))
             await button_action(i,show)
 
@@ -741,14 +749,14 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         phase=s["phase"]
         status={
             "registration":("Registration is open.","Регистрация открыта."),
-            "checkin":("Check-in is open.","Регистрация закрыта. Идёт подтверждение участия."),
+            "checkin":("Registration and check-in are open.","Регистрация и подтверждение участия открыты."),
             "groups":("Groups and schedule are published.","Жеребьёвка завершена."),
             "final":("See the final roster and start time in Schedule.","Смотри состав и время финала в расписании."),
             "done":("The event is complete.","Этап завершён."),
             "cancelled":("This stage was cancelled.","Этап отменён."),
         }[phase]
         if checkin_expired(s):
-            status=("Check-in is closed. Waiting for the draw.","Подтверждение участия закрыто. Ждём жеребьёвку.")
+            status=("Registration and check-in are closed. Waiting for the draw.","Регистрация и подтверждение участия закрыты. Ждём жеребьёвку.")
         if s.get("title_en") and s.get("description_en"):
             english=discord.utils.escape_markdown(s["title_en"])
             text=f"**EN · {english}**\n{s['description_en']}\n\n**RU · {name}**\n{description}\n\n{status[0]} / {status[1]}"
@@ -761,7 +769,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             text+=f"\n**Map / Карта:** {name}"
         if public_file and s["announcement_channel"] in public_channels:
             text+=f"\n\n[Players & schedule / Участники и расписание]({SITE_URL}?stage={public_slug(s)})"
-            if phase=="registration":
+            if registration_open(s):
                 text+="\nIn-game nicknames are public. / Игровые ники видны на сайте."
         return text
 
@@ -781,9 +789,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             return None
         view=PlayerPanel(bilingual=True)
         visible={"schedule","participants"}
-        if phase=="registration":
+        if registration_open(s):
             visible.add("register")
-        elif phase=="checkin" and not checkin_expired(s):
+        if phase=="checkin" and not checkin_expired(s):
             visible.add("checkin")
         for item in list(view.children):
             if item.custom_id.rsplit(":",1)[-1] not in visible:
@@ -1102,7 +1110,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             state=stage.read()
             channel=state.get("announcement_channel")
             message=state.get("announcement_message")
-            if not checkin_expired(state) or not state.get("automatic_checkin") or not channel or not message:
+            if not checkin_expired(state) or not channel or not message:
                 closed_posts.pop(stage.filename,None)
                 continue
             key=(channel,message,state["checkin_until"])

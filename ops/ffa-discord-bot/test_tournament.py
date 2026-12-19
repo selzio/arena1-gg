@@ -50,6 +50,24 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.db.read()["winner"],"33")
         with self.assertRaises(RuleError):self.db.score("FINAL",s["groups"]["FINAL"],"overwrite")
 
+    def test_late_registration_and_checkin_share_the_deadline(self):
+        now=int(time.time())
+        self.db.prepare_announcement("Test",now+7200,"Synthetic test",456)
+        t=self.db.open_checkin()
+        sid="76561197960265729"
+        with patch("tournament.time.time",return_value=t-1):
+            self.db.register("1","Late joiner",sid)
+            self.assertFalse(self.db.read()["players"]["1"]["checked"])
+            self.db.checkin("1")
+            self.db.register("1","Corrected nickname",sid)
+            self.assertTrue(self.db.read()["players"]["1"]["checked"])
+        with patch("tournament.time.time",return_value=t):
+            with self.assertRaisesRegex(RuleError,"Регистрация закрыта"):
+                self.db.register("2","Too late","76561197960265730")
+            with self.assertRaisesRegex(RuleError,"Check-in сейчас закрыт"):
+                self.db.checkin("1")
+        self.assertNotIn("2",self.db.read()["players"])
+
     def test_automatic_checkin_deadline_and_reschedule(self):
         now=int(time.time())
         with patch("tournament.time.time",return_value=now):
@@ -321,8 +339,8 @@ class Rules(unittest.TestCase):
                 self.assertEqual(self.db.read()["checkin_until"],saved["event_starts"]-300)
                 channel.send.assert_awaited_once()
                 channel.get_partial_message.assert_called_once_with(777)
-                self.assertEqual(fields(post.edit.await_args.kwargs["view"]),{"checkin","schedule","participants"})
-                self.assertIn("Регистрация закрыта",post.edit.await_args.kwargs["content"])
+                self.assertEqual(fields(post.edit.await_args.kwargs["view"]),{"register","checkin","schedule","participants"})
+                self.assertIn("Регистрация и подтверждение участия открыты",post.edit.await_args.kwargs["content"])
                 self.assertEqual(Tournament(self.path).read()["phase"],"checkin")
         asyncio.run(verify())
 

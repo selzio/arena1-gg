@@ -20,6 +20,11 @@ def morning_checkin_window(starts, now):
     local_now=datetime.fromtimestamp(now,EVENT_TIMEZONE)
     return local_now.date()==event_time.date() and local_now.hour >= CHECKIN_OPEN_HOUR
 
+def registration_open(state):
+    phase=state.get("phase")
+    deadline=state.get("checkin_until")
+    return phase=="registration" or (phase=="checkin" and type(deadline) is int and time.time()<deadline)
+
 STAGES = ("registration", "checkin", "groups", "final", "done", "cancelled")
 
 class RuleError(ValueError):
@@ -209,7 +214,7 @@ class Tournament:
     def register(self, uid, nick, steam, fallback_name="",steam_nickname=None):
         steam = steam_id(steam)
         with self.transaction(with_profiles=True) as (s,db):
-            require(s.get("phase") == "registration", "Регистрация закрыта.")
+            require(registration_open(s), "Регистрация закрыта.")
             old = s["players"].get(uid)
             require(old or len(s["players"]) < 256, "Очередь заполнена. Обратись к организатору.")
             require(not any(p["steam"] == steam and k != uid for k,p in s["players"].items()), "На этот SteamID уже есть заявка.")
@@ -221,7 +226,7 @@ class Tournament:
                           ON CONFLICT(discord_id) DO UPDATE SET nickname=excluded.nickname,steam_id=excluded.steam_id,
                           steam_nickname=CASE WHEN player_profiles.steam_id=excluded.steam_id THEN COALESCE(excluded.steam_nickname,player_profiles.steam_nickname) ELSE excluded.steam_nickname END,
                           steam_checked=excluded.steam_checked""",(uid,name,steam,name if steam_nickname else None,int(time.time())))
-            s["players"][uid] = dict(name=name, steam=steam, checked=False,
+            s["players"][uid] = dict(name=name, steam=steam, checked=bool(old and old["steam"]==steam and old["checked"]),
                                      priority=old["priority"] if old else max((p["priority"] for p in s["players"].values()),default=0)+1)
             return name
 
