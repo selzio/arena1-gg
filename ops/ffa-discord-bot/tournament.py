@@ -1,6 +1,8 @@
 """Persistent single-event state machine. All mutations are transactional."""
 import json, math, re, secrets, sqlite3, subprocess, time
 from contextlib import closing, contextmanager
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from pathlib import Path
 from public_stage import MAP_CATALOG
 
@@ -8,6 +10,16 @@ RULES = "FFA · 8 игроков + 8 наблюдателей · Ready всех 
 _KEEP_MAP = object()
 DRAW = Path(__file__).with_name("draw.cjs")
 CHECKIN_LEAD_SECONDS = 5 * 60
+CHECKIN_OPEN_HOUR = 9
+EVENT_TIMEZONE = ZoneInfo("Europe/Belgrade")
+
+def morning_checkin_window(starts, now):
+    if type(starts) is not int or now >= starts-CHECKIN_LEAD_SECONDS:
+        return False
+    event_time=datetime.fromtimestamp(starts,EVENT_TIMEZONE)
+    local_now=datetime.fromtimestamp(now,EVENT_TIMEZONE)
+    return local_now.date()==event_time.date() and local_now.hour >= CHECKIN_OPEN_HOUR
+
 STAGES = ("registration", "checkin", "groups", "final", "done", "cancelled")
 
 class RuleError(ValueError):
@@ -264,6 +276,32 @@ class Tournament:
             require(not starts or deadline <= starts, "Закрой check-in не позже начала турнира.")
             s.update(phase="checkin",checkin_until=deadline,automatic_checkin=automatic)
             return deadline
+
+    def open_morning_checkin(self, channel):
+        """Open only a published registration in its original public channel."""
+        state=self.read()
+        if (state.get("phase")!="registration" or state.get("announcement_channel")!=channel
+                or not state.get("announcement_message") or not morning_checkin_window(state.get("event_starts"),time.time())):
+            return False
+        with self.transaction() as s:
+            starts=s.get("event_starts")
+            if (s.get("phase")!="registration" or s.get("announcement_channel")!=channel
+                    or not s.get("announcement_message") or not morning_checkin_window(starts,time.time())):
+                return False
+            s.update(phase="checkin",checkin_until=starts-CHECKIN_LEAD_SECONDS,
+                     automatic_checkin=True,morning_checkin=True)
+            return True
+
+    def claim_morning_checkin_notice(self, channel, message):
+        """Claim before sending: ambiguous Discord responses must not create duplicates."""
+        with self.transaction() as s:
+            now=time.time()
+            if (s.get("phase")!="checkin" or not s.get("morning_checkin") or s.get("morning_notice_claimed")
+                    or (s.get("announcement_channel"),s.get("announcement_message"))!=(channel,message)
+                    or not morning_checkin_window(s.get("event_starts"),now) or not now<s["checkin_until"]):
+                return None
+            s["morning_notice_claimed"]=int(now)
+            return s["checkin_until"]
 
     def checkin(self, uid):
         with self.transaction() as s:

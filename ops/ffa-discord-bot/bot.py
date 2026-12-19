@@ -9,7 +9,7 @@ import aiohttp
 import discord
 from discord import app_commands
 from discord.ext import tasks
-from tournament import RULES, RuleError, Tournament, require, steam_id, utc_text
+from tournament import RULES, RuleError, Tournament, morning_checkin_window, require, steam_id, utc_text
 from public_stage import MAP_NAMES, MAP_SCREENSHOTS, SITE_URL, public_slug, stage_map, write_public_feed
 
 log = logging.getLogger("arena1")
@@ -83,6 +83,43 @@ def has_organizer_access(interaction, organizer_role):
         or user.guild_permissions.manage_guild
         or bool(organizer_role and any(role.id == organizer_role for role in user.roles))
     )
+
+
+async def sync_morning_checkins_once(client, guild_id, stages, refresh_announcement):
+    """Only inspect DBs mapped to configured public tournament channels."""
+    for channel_id,stage in stages.items():
+        try:
+            stage.open_morning_checkin(channel_id)
+            state=stage.read()
+            now=time.time()
+            message_id=state.get("announcement_message")
+            if (state.get("phase")!="checkin" or not state.get("morning_checkin")
+                    or state.get("morning_notice_claimed") or state.get("announcement_channel")!=channel_id
+                    or not message_id or not morning_checkin_window(state.get("event_starts"),now)
+                    or not now<state["checkin_until"]):
+                continue
+            channel=client.get_channel(channel_id) or await client.fetch_channel(channel_id)
+            if not callable(getattr(channel,"send",None)):
+                continue
+            warning=await refresh_announcement(stage)
+            if warning:
+                log.warning("Morning check-in announcement could not be refreshed")
+            deadline=stage.claim_morning_checkin_notice(channel_id,message_id)
+            if deadline is None or time.time()>=deadline:
+                continue
+            post=f"https://discord.com/channels/{guild_id}/{channel_id}/{message_id}"
+            text=(f"**ARENA1 FFA · Check-in открыт / Check-in is open**\n"
+                  f"Подтверди участие до <t:{deadline}:F> кнопкой в [анонсе]({post}) или через `/ffa checkin`.\n"
+                  f"Confirm by <t:{deadline}:F> in the [announcement]({post}) or use `/ffa checkin`.")
+            try:
+                await channel.send(text,nonce=f"ci-{message_id}",allowed_mentions=discord.AllowedMentions.none())
+            except Exception as e:
+                # A Discord timeout may follow a successful send. A durable claim
+                # avoids repeating a public notification after restart or timeout.
+                log.warning("Morning check-in notification not confirmed; not resending (%s)",type(e).__name__)
+        except Exception as e:
+            # Before a send is claimed, a channel/read failure is safe to retry.
+            log.warning("Morning check-in synchronization failed (%s)",type(e).__name__)
 
 
 def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=None, public_channels=()):
@@ -1044,11 +1081,21 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     async def wait_before_checkin_sync():
         await client.wait_until_ready()
 
+    @tasks.loop(seconds=15)
+    async def sync_morning_checkins():
+        await sync_morning_checkins_once(client,guild_id,public_stages,refresh_announcement)
+
+    @sync_morning_checkins.before_loop
+    async def wait_before_morning_checkin_sync():
+        await client.wait_until_ready()
+
     async def setup_hook():
         client.add_view(PlayerPanel())
         await tree.sync(guild=guild)
         sync_steam_names.start()
         sync_closed_checkins.start()
+        if public_stages:
+            sync_morning_checkins.start()
         if public_file and public_stages:
             sync_public_website.start()
     client.setup_hook=setup_hook

@@ -80,6 +80,72 @@ class Rules(unittest.TestCase):
             reloaded.draw("time-check",[])
             self.assertEqual(reloaded.read()["phase"],"final")
 
+    def test_morning_checkin_local_time_and_no_expired_catchup(self):
+        from datetime import datetime
+        from tournament import morning_checkin_window
+        def unix(value):
+            return int(datetime.fromisoformat(value+"+00:00").timestamp())
+        for date,nine_utc in (("2027-01-09",8),("2027-07-09",7)):
+            starts=unix(date+"T14:00:00")
+            morning=unix(date+f"T{nine_utc:02}:00:00")
+            self.assertFalse(morning_checkin_window(starts,morning-1))
+            self.assertTrue(morning_checkin_window(starts,morning))
+            self.assertTrue(morning_checkin_window(starts,starts-301))
+            self.assertFalse(morning_checkin_window(starts,starts-300))
+            self.assertFalse(morning_checkin_window(morning+300,morning))
+            self.assertFalse(morning_checkin_window(starts,morning-24*3600))
+
+    def test_morning_checkin_public_notice_claim_recovery(self):
+        import asyncio
+        from datetime import datetime
+        from types import SimpleNamespace as NS
+        from unittest.mock import AsyncMock, Mock
+        from bot import sync_morning_checkins_once
+        start=int(datetime.fromisoformat("2027-01-09T15:00:00+00:00").timestamp())
+        now=start-3600  # Restart in the afternoon, but still before check-in closes.
+        channel_id=456
+        def setup(db,name,channel,message,manual=False):
+            db.prepare_announcement(name,start,"Synthetic",channel)
+            db.save_announcement(channel,message)
+            if manual:
+                db.open_checkin()
+        async def process():
+            refresh=AsyncMock(return_value=None)
+            channel=NS(send=AsyncMock(side_effect=TimeoutError()))
+            client=NS(get_channel=Mock(return_value=None),fetch_channel=AsyncMock(side_effect=OSError()))
+            with patch("tournament.time.time",return_value=now):
+                setup(self.db,"Public",channel_id,777)
+                private=Tournament(self.path.with_name("private.sqlite3"),self.db.profiles)
+                setup(private,"Private",222,888)
+                manual=Tournament(self.path.with_name("manual.sqlite3"),self.db.profiles)
+                setup(manual,"Manual",987,999,manual=True)
+                stages={channel_id:self.db,987:manual}
+                await sync_morning_checkins_once(client,121,stages,refresh)
+                self.assertEqual(self.db.read()["phase"],"checkin")
+                self.assertEqual(self.db.read()["checkin_until"],start-300)
+                self.assertNotIn("morning_notice_claimed",self.db.read())
+                self.assertEqual(private.read()["phase"],"registration")
+                self.assertNotIn("morning_checkin",manual.read())
+                channel.send.assert_not_called()
+                client.fetch_channel.assert_awaited_once_with(channel_id)
+                client.fetch_channel.side_effect=None
+                client.fetch_channel.return_value=channel
+                await sync_morning_checkins_once(client,121,stages,refresh)
+                channel.send.assert_awaited_once()
+                self.assertIn(f"<t:{start-300}:F>",channel.send.await_args.args[0])
+                self.assertFalse(channel.send.await_args.kwargs["allowed_mentions"].everyone)
+                self.assertIn("morning_notice_claimed",self.db.read())
+                restarted={channel_id:Tournament(self.path),987:manual}
+                await sync_morning_checkins_once(client,121,restarted,refresh)
+                channel.send.assert_awaited_once()
+            with patch("tournament.time.time",return_value=start-300):
+                late=Tournament(self.path.with_name("late.sqlite3"),self.db.profiles)
+                setup(late,"Late",654,333)
+                await sync_morning_checkins_once(client,121,{654:late},refresh)
+                self.assertEqual(late.read()["phase"],"registration")
+                channel.send.assert_awaited_once()
+        asyncio.run(process())
+
     def test_undersubscribed(self):
         self.registrations(17)
         d=self.checked(17)
