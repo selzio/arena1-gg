@@ -7,8 +7,8 @@ import tempfile
 REPL = [
     ('people.append(roster.children.length?', 'if(detail){people.id="players";people.style.scrollMarginTop="8rem"}\n people.append(roster.children.length?'),
     ('schedule.append(grid.children.length?', 'if(detail){schedule.id="schedule";schedule.style.scrollMarginTop="8rem"}\n schedule.append(grid.children.length?'),
-    ('function render(){renderFooter()', 'let scrolledAnchor="";\nfunction scrollStageSection(){\n const anchor=location.hash.slice(1);\n if(anchor!==scrolledAnchor&&["players","schedule"].includes(anchor)){\n   const target=document.getElementById(anchor);\n   if(target){scrolledAnchor=anchor;target.scrollIntoView({block:"start"})}\n }\n}\nwindow.addEventListener("hashchange",()=>{scrolledAnchor="";scrollStageSection()});\nfunction render(){renderFooter()'),
-    ('view.append(stageContent(e,t,true));return','view.append(stageContent(e,t,true));requestAnimationFrame(scrollStageSection);return'),
+    ('function render(){', 'let scrolledAnchor="";\nfunction scrollStageSection(){\n const anchor=location.hash.slice(1);\n if(anchor!==scrolledAnchor&&["players","schedule"].includes(anchor)){\n   const target=document.getElementById(anchor);\n   if(target){scrolledAnchor=anchor;target.scrollIntoView({block:"start"})}\n }\n}\nwindow.addEventListener("hashchange",()=>{scrolledAnchor="";scrollStageSection()});\nfunction render(){'),
+    ('view.append(stageContent(e,t,true));','view.append(stageContent(e,t,true));requestAnimationFrame(scrollStageSection);'),
     ('url(stage===null?undefined:stage));render()', 'url(stage===null?undefined:stage)+location.hash);render()'),
 ]
 
