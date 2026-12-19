@@ -16,7 +16,7 @@ class StageScheduleTests(unittest.TestCase):
         tmp=tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         db=Tournament(Path(tmp.name)/"schedule.sqlite3")
-        start=int(time.time())+3600
+        start=int(time.time())+7200
         if announced:
             db.prepare_announcement("Schedule fixture",start,"Test only",456)
             db.save_announcement(456,789)
