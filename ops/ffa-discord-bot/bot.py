@@ -634,6 +634,22 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
                 for item in self.children:
                     item.label=labels[item.custom_id.rsplit(":",1)[-1]]
 
+        def link_public_stage(self,s,bilingual=False):
+            if not (public_file and s.get("announcement_channel") in public_channels
+                    and (s.get("public_slug") or s.get("announcement_message"))):
+                return self
+            url=f"{SITE_URL}?stage={public_slug(s)}"
+            for item in list(self.children):
+                key=(item.custom_id or "").rsplit(":",1)[-1]
+                if key not in ("participants","schedule"):
+                    continue
+                self.remove_item(item)
+                label="Groups & schedule / Группы и расписание" if key=="schedule" and bilingual else item.label
+                section="players" if key=="participants" else "schedule"
+                self.add_item(discord.ui.Button(label=label,style=discord.ButtonStyle.link,
+                                                url=f"{url}#{section}",row=item.row))
+            return self
+
         @discord.ui.button(label="Записаться",style=discord.ButtonStyle.primary,custom_id="arena1:ffa:v1:register")
         async def registration(self,i,button):
             async def registration_form(j):
@@ -704,7 +720,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         for item in list(view.children):
             if item.custom_id.rsplit(":",1)[-1] not in visible:
                 view.remove_item(item)
-        return view
+        return view.link_public_stage(s,bilingual=True)
 
     async def publish_announcement(i,title,starts_utc,description,title_en,description_en,map_name):
         organizer(i)
@@ -953,7 +969,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         await i.response.send_message(
             "**ARENA1 FFA · Панель игрока**\n"
             "Заявка не гарантирует место. Подтверждение участия откроется отдельно.",
-            view=PlayerPanel(),ephemeral=not public,
+            view=PlayerPanel().link_public_stage(event_db(i).read()),ephemeral=not public,
         )
 
     @admin.command(name="panel",description="Открыть приватную панель организатора")
