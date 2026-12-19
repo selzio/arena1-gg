@@ -233,12 +233,14 @@ class Tournament:
             old = s["players"].get(uid)
             require(old or len(s["players"]) < 256, "Очередь заполнена. Обратись к организатору.")
             require(not any(p["steam"] == steam and k != uid for k,p in s["players"].items()), "На этот SteamID уже есть заявка.")
-            saved=db.execute("SELECT nickname FROM profiles.player_profiles WHERE discord_id=?",(uid,)).fetchone()
+            saved=db.execute("SELECT nickname,steam_id FROM profiles.player_profiles WHERE discord_id=?",(uid,)).fetchone()
+            bound=(saved[1] if saved else None) or (old["steam"] if old else None)
+            require(not bound or bound==steam,"К этому Discord-профилю уже привязан другой Steam-аккаунт. Используй привязанный Steam.")
             candidate=(steam_nickname or "").strip()[:32] or nick.strip() or (saved[0] if saved else "") or (old["name"] if old else "") or fallback_name[:32]
             require(candidate,"Steam не отдал имя. Укажи игровой ник вручную.")
             name=player_nickname(candidate)
             db.execute("""INSERT INTO profiles.player_profiles (discord_id,nickname,steam_id,steam_nickname,steam_checked) VALUES(?,?,?,?,?)
-                          ON CONFLICT(discord_id) DO UPDATE SET nickname=excluded.nickname,steam_id=excluded.steam_id,
+                          ON CONFLICT(discord_id) DO UPDATE SET nickname=excluded.nickname,steam_id=COALESCE(player_profiles.steam_id,excluded.steam_id),
                           steam_nickname=CASE WHEN player_profiles.steam_id=excluded.steam_id THEN COALESCE(excluded.steam_nickname,player_profiles.steam_nickname) ELSE excluded.steam_nickname END,
                           steam_checked=excluded.steam_checked""",(uid,name,steam,name if steam_nickname else None,int(time.time())))
             s["players"][uid] = dict(name=name, steam=steam, checked=bool(old and old["steam"]==steam and old["checked"]),

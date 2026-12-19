@@ -183,6 +183,24 @@ class Rules(unittest.TestCase):
         self.db.score("FINAL",list(map(str,range(1,7))),"proof")
         self.assertEqual(self.db.read()["winner"],"1")
 
+    def test_steam_binding_survives_withdrawal_and_is_shared_by_stages(self):
+        self.registrations(1)
+        first=str(OFFSET+1)
+        other=str(OFFSET+2)
+        d=self.checked(1)
+        with self.assertRaisesRegex(RuleError,"уже привязан другой Steam"):
+            self.db.register("1","Different Steam",other)
+        self.assertEqual(self.db.read()["players"]["1"]["steam"],first)
+        self.assertTrue(self.db.read()["players"]["1"]["checked"])
+        self.db.withdraw("1")
+        later=Tournament(Path(self.tmp.name)/"later.sqlite3",self.db.profiles)
+        later.create("Second stage")
+        with self.assertRaisesRegex(RuleError,"уже привязан другой Steam"):
+            later.register("1","Different Steam",other)
+        self.assertNotIn("1",later.read()["players"])
+        later.register("1","Same Steam",f"https://steamcommunity.com/profiles/{first}/")
+        self.assertEqual(later.player_profile("1")[1],first)
+
     def test_duplicate_and_edits(self):
         self.registrations(2)
         self.db.register("1","Renamed",f"https://steamcommunity.com/profiles/{OFFSET+1}/")

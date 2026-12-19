@@ -183,6 +183,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         "Check-in сейчас закрыт.":"Check-in is closed.",
         "Для check-in нужна заявка.":"Register before checking in.",
         "На этот SteamID уже есть заявка.":"This Steam ID is already registered.",
+        "К этому Discord-профилю уже привязан другой Steam-аккаунт. Используй привязанный Steam.":"A different Steam account is already linked to this Discord profile. Use the linked Steam account.",
         "Очередь заполнена. Обратись к организатору.":"The waiting list is full. Contact the organizer.",
         "Список заявок доступен зарегистрированным игрокам.":"The player list is available to registered players.",
         "Эта форма для другого игрока.":"This form belongs to another player.",
