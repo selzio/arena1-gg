@@ -1,0 +1,26 @@
+/* Arena lighting: static reflected light on the brick, never over text or art. */
+html:not([data-theme="light"]) body:is([data-arena-shell="react"],[data-arena-shell="tournaments"]) {
+  --arena-key-light: radial-gradient(ellipse min(76vw, 760px) 450px at 18% 145px, rgba(240, 112, 58, .22), rgba(168, 64, 35, .075) 55%, transparent 100%);
+  --arena-rim-light: radial-gradient(ellipse min(62vw, 650px) 430px at 88% 420px, rgba(69, 163, 155, .19), rgba(39, 105, 101, .07) 55%, transparent 100%);
+  background-image: var(--arena-key-light), var(--arena-rim-light), url("/assets/arena1-unified/arena1-club-wall-v1.webp") !important;
+  background-repeat: no-repeat, no-repeat, repeat !important;
+  background-size: 100% 790px, 100% 1000px, 1100px 825px !important;
+  background-position: center top, center top, center top !important;
+}
+
+html:not([data-theme="light"]) body[data-arena-shell="react"] .ffa-landing .ffa-next-stage {
+  box-shadow: inset 0 1px 0 rgba(150, 204, 192, .16), 0 12px 30px rgba(8, 8, 7, .32);
+}
+
+@media (max-width: 620px) {
+  html:not([data-theme="light"]) body:is([data-arena-shell="react"],[data-arena-shell="tournaments"]) {
+    --arena-key-light: radial-gradient(ellipse 88% 280px at 13% 118px, rgba(240, 112, 58, .18), transparent 100%);
+    --arena-rim-light: radial-gradient(ellipse 76% 265px at 93% 315px, rgba(69, 163, 155, .15), transparent 100%);
+  }
+}
+
+@media (forced-colors: active) {
+  html:not([data-theme="light"]) body:is([data-arena-shell="react"],[data-arena-shell="tournaments"]) {
+    background-image: none !important;
+  }
+}
