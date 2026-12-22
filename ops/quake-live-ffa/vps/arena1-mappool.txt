@@ -1,0 +1,8 @@
+almostlost|arena1ffa
+campgrounds|arena1ffa
+asylum|arena1ffa
+lostworld|arena1ffa
+overkill|arena1ffa
+hiddenfortress|arena1ffa
+trinity|arena1ffa
+theedge|arena1ffa
