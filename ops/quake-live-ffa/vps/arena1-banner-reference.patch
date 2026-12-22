@@ -1,0 +1,66 @@
+--- a/src/server/hooks.c
++++ b/src/server/hooks.c
+@@ -303,6 +303,52 @@
+     SV_DropClient(drop, reason);
+ }
+ 
++
++#ifdef NOPY
++/* ARENA1 opt-in billboard item. The game uses configstring 715 for Workshop references.
++ * This is the same operation as the upstream minqlx workshop plugin, retaining all
++ * engine-provided references and the existing no-Python demo extension.
++ * Only set arena1_banner_workshop_id after the item is downloaded and verified. */
++static int Arena1_BannerReference(const char* id, char* refs, size_t cap) {
++    size_t n = id ? strlen(id) : 0;
++    if (!n || n > 20 || id[0] == '0' || strspn(id, "0123456789") != n)
++        return 0;
++    /* Steam PublishedFileId_t is uint64. Reject overflowing 20-digit values. */
++    if (n == 20 && strcmp(id, "18446744073709551615") > 0)
++        return 0;
++    size_t len = strlen(refs);
++    for (const char* start = refs; *start;) {
++        start += strspn(start, " \t\r\n");
++        size_t token = strcspn(start, " \t\r\n");
++        if (token == n && !strncmp(start, id, n))
++            return 0;
++        start += token;
++    }
++    int separator = len && !strchr(" \t\r\n", refs[len - 1]);
++    if (len + (size_t)separator + n + 2 > cap)
++        return 0;
++    if (separator) refs[len++] = ' ';
++    memcpy(refs + len, id, n);
++    refs[len + n] = ' ';
++    refs[len + n + 1] = '\0';
++    return 1;
++}
++static void Arena1_AppendBannerWorkshop(void) {
++    if (!Cvar_FindVar || !SV_GetConfigstring || !SV_SetConfigstring)
++        return;
++    const cvar_t* configured = Cvar_FindVar("arena1_banner_workshop_id");
++    if (!configured || !configured->string || !configured->string[0])
++        return; /* no configured ID: exact stock behaviour */
++    char references[MAX_STRING_CHARS] = {0};
++    SV_GetConfigstring(715, references, sizeof(references));
++    references[sizeof(references) - 1] = '\0';
++    if (Arena1_BannerReference(configured->string, references, sizeof(references))) {
++        SV_SetConfigstring(715, references);
++        DebugPrint("ARENA1: appended configured banner Workshop reference.\n");
++    }
++}
++#endif
++
+ void __cdecl My_SV_SpawnServer(char* server, qboolean killBots) {
+ #ifndef NOPY
+     // Backstop under console_command()'s classifier. Getting here from a command it ran in place
+@@ -341,6 +387,10 @@
+     sv_spawning++;
+     SV_SpawnServer(server, killBots);
+     sv_spawning--;
++
++#ifdef NOPY
++    Arena1_AppendBannerWorkshop();
++#endif
+ 
+ #ifndef NOPY
+     // We call NewGameDispatcher here instead of G_InitGame when it's not just a map_restart,
