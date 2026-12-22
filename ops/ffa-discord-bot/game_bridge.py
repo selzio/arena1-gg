@@ -135,7 +135,7 @@ class QuakeRcon:
 
     async def cvar(self, name):
         check(name in SAFE_CVARS)
-        expr = re.compile(rf'^"{re.escape(name)}" is:"([^"]*)"')
+        expr = re.compile(rf'^"{re.escape(name)}" is:"([^"]*)"', re.IGNORECASE)
         matches = [expr.match(row) for row in await self.command(name)]
         values = [m[1].removesuffix("^7") for m in matches if m]
         check(len(values) == 1)
