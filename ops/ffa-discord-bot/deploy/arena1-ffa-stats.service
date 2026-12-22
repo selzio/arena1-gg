@@ -1,0 +1,23 @@
+[Unit]
+Description=ARENA1 FFA server statistics collector
+After=network.target arena1-quake-live.service
+
+[Service]
+Type=simple
+User=arena1bot
+Group=arena1bot
+UMask=0077
+StateDirectory=arena1-stats
+StateDirectoryMode=0700
+LoadCredential=stats-password:/etc/arena1-stats/stats-password
+ExecStart=/srv/arena1/stats/venv/bin/python /srv/arena1/stats/live_stats.py --db /var/lib/arena1-stats/events.sqlite3 serve --endpoint tcp://127.0.0.1:28971 --password-file %d/stats-password
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

@@ -6,6 +6,7 @@ import os
 import tempfile
 import time
 from checkin_timing import stage_checkin_times
+from live_stats import confirmed_stats
 
 SITE_URL="https://arena1.gg/tournaments/"
 MAP_CATALOG={
@@ -47,6 +48,9 @@ def public_event(state,guild_id,channel_id):
             join=state.get("join_schedule",{}).get(key)
             if type(join) is int:
                 group["join"]=join
+            stats=confirmed_stats(os.getenv("ARENA1_STATS_DB"),state,key,stage_map(state))
+            if stats:
+                group["stats"]=stats
             groups.append(group)
     ordered=sorted(player_data,key=lambda uid:player_data[uid]["priority"])
     event=dict(id=public_slug(state),title=state["title"],description=state.get("description",""),
