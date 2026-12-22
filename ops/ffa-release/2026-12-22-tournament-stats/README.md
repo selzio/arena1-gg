@@ -36,3 +36,15 @@ append `--rollback`). It also works on the Pages site copy; publish only reviewe
 Verify using fixtures or a fresh isolated match without modifying the public stage.
 Runtime format references: https://github.com/MinoMino/minqlx/blob/master/python/minqlx/_zmq.py
 and https://github.com/quakelive-server-standards/ql-stats-model (wire examples).
+
+## Temporary feed continuity when shifting the bot first
+
+Until the public website itself moves off Mac, `pull_feed.py` can copy the allowlisted
+VPS public feed to the Mac gateway's existing file. Use a dedicated SSH public key under
+`arena1feed` with `restrict,command="/usr/bin/cat -- <absolute public feed path>"`.
+Pin the existing VPS host key; never use the deployment/root credential in launchd.
+After confirming the VPS bot produces a fresh public feed and stopping the Mac bot,
+run a single pull to the production file, then schedule it every 30 seconds.
+Do not run two writers. Stale, oversized, invalid or older feeds do not replace the target.
+The relay is not needed after website cutover. Remove only its LaunchAgent and dedicated
+restricted key then; do not touch the shared Cloudflare Tunnel.
