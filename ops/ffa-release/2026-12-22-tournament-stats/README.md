@@ -11,7 +11,9 @@ Install pyzmq in a dedicated virtual environment, then run the matching release:
 ```
 python live_stats.py --db /var/lib/arena1-stats/events.sqlite3 serve --password-file /path/to/private/stats-password
 ```
-The service account must own the private directory and secret file (0700 directory, 0600 file).
+The service account must own the private database directory (0700). The checked-in systemd
+unit passes the root-protected `/srv/arenaql/private/stats.secret` to the service via
+`LoadCredential`; do not grant the bot access to the game's private directory.
 Set `ARENA1_STATS_DB` in the existing bot environment to the database path; the bot must be able
 to read it as its service user (keep both jobs under the same trusted service identity).
 The private collector must be running before the match starts; PUB/SUB has no replay.
