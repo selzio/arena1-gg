@@ -1,0 +1,17 @@
+[Unit]
+Description=ARENA1 main FFA Quake Live server
+After=network-online.target
+
+[Service]
+User=arenaql
+Group=arenaql
+WorkingDirectory=/srv/arenaql/server
+Environment=HOME=/srv/arenaql
+ExecStart=/usr/local/lib/arena1/run-arena1-ffa.sh
+NoNewPrivileges=yes
+PrivateTmp=yes
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
