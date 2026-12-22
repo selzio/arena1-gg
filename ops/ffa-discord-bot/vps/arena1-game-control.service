@@ -1,7 +1,7 @@
 [Unit]
 Description=Local ARENA1 FFA bridge (Unix-only interface)
 After=arena1-quake-live.service
-Requires=arena1-quake-live.service
+Requisite=arena1-quake-live.service
 
 [Service]
 Type=simple

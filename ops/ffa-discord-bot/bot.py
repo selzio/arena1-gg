@@ -1522,7 +1522,7 @@ def main():
     require(all(control_vars) or not any(control_vars),"Нужно задать все параметры ARENA1_GAME_* или ни одного.")
     game_control=UnixGameControl(*control_vars[:2]) if all(control_vars) else None
     game_channel=int(control_vars[2]) if game_control else None
-    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID","0")),primary,channels,public_file,public_channels,test_channels,
+    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID") or "0"),primary,channels,public_file,public_channels,test_channels,
                       game_control=game_control,game_channel=game_channel)
     bot.run(token)
 
