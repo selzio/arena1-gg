@@ -245,6 +245,7 @@ def main():
     serve.add_argument("--endpoint",default="tcp://127.0.0.1:28971")
     serve.add_argument("--password-file",required=True)
     sub.add_parser("counts")
+    sub.add_parser("recent",help="Private organizer review: IDs, maps, times and packet counts only")
     args=p.parse_args()
     os.umask(0o077)
     with closing(private_connection(args.db)) as db:
@@ -252,6 +253,14 @@ def main():
             count=db.execute("SELECT COUNT(*) FROM matches").fetchone()[0]
             events=dict(db.execute("SELECT kind,COUNT(*) FROM events GROUP BY kind"))
             print(json.dumps({"matches":count,"events":events}))
+            return
+        if args.command=="recent":
+            for row in db.execute("""
+                SELECT m.guid,m.map,m.started,m.end_at,m.aborted,m.report_conflict,
+                       (SELECT COUNT(*) FROM events e WHERE e.guid=m.guid AND e.kind='PLAYER_STATS') AS stats_packets
+                FROM matches m ORDER BY m.started DESC LIMIT 25
+            """):
+                print(json.dumps(dict(row),separators=(",",":")))
             return
         sock=authorized_socket(args.endpoint,args.password_file)
         logging.info("Started loopback stats collector")

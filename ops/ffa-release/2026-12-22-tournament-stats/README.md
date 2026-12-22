@@ -15,6 +15,10 @@ The service account must own the private directory and secret file (0700 directo
 Set `ARENA1_STATS_DB` in the existing bot environment to the database path; the bot must be able
 to read it as its service user (keep both jobs under the same trusted service identity).
 The private collector must be running before the match starts; PUB/SUB has no replay.
+`python live_stats.py --db /var/lib/arena1-stats/events.sqlite3 recent` lists recent UUIDs,
+map/times and packet counts for trusted operators without names or participant IDs.
+The private database can grow during public play; monitor disk usage and agree retention before
+enabling pruning. The unit does not transmit raw data or retain the ZMQ credential in SQLite.
 
 Use the existing organizer result command. In its proof field, enter `stats:<MATCH_GUID>`
 only after checking the source GUID privately. This augments that **confirmed** result; the
