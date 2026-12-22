@@ -117,6 +117,10 @@ class Tests(unittest.TestCase):
                 await player.get_command("connect").callback(allowed,"FINAL")
                 self.assertIn("a"*32,allowed.response.send_message.await_args.args[0])
                 self.assertTrue(allowed.response.send_message.await_args.kwargs["ephemeral"])
+                control.request.side_effect=None
+                control.request.return_value=dict(phase="locked")
+                with self.assertRaisesRegex(ValueError,"сейчас закрыта"):
+                    await player.get_command("connect").callback(interact(31,456),"FINAL")
                 with self.assertRaises(ValueError):
                     await player.get_command("connect").callback(interact(55,456),"FINAL")
         asyncio.run(verify())

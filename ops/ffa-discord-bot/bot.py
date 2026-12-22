@@ -203,6 +203,12 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             return stage_access.get(common_key(stage,state))
         return None
 
+    def controlled_binding(stage,state,match,op):
+        binding=active_binding(state,game_channel,match,op=op)
+        observers={stage.player_profile(uid)[1] for uid in state.get("observers",{}).get(match,[])}
+        binding["spectators"]=sorted({sid for sid in observers if sid and sid not in binding["steam"]})
+        return binding
+
     def en(i):
         lang=getattr(i,"locale",None)
         return str(getattr(lang,"value",lang or "ru")).lower()!="ru"
@@ -391,10 +397,24 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         uid=member(i);match=match.strip().upper();s=event_db(i).read()
         require(match in s.get("groups",{}) and match not in s["results"], "Нет незавершённого матча.")
         require(uid in s["groups"][match] or uid in s.get("observers",{}).get(match,[]),"Ты не допущен к этому матчу.")
-        if game_control and s.get("announcement_channel")==game_channel and uid not in s["groups"][match]:
-            require(event_db(i).player_profile(uid)[1],"Наблюдателю нужен проверенный SteamID в профиле. Обратись к организатору.")
-        credentials=match_credentials(event_db(i),s,match,uid)
+        stage=event_db(i)
+        credentials=match_credentials(stage,s,match,uid)
         require(credentials,"Организатор ещё не открыл вход.")
+        if game_control and s.get("announcement_channel")==game_channel:
+            if uid not in s["groups"][match]:
+                require(stage.player_profile(uid)[1],"Наблюдателю нужен проверенный SteamID в профиле. Обратись к организатору.")
+            await i.response.defer(ephemeral=True)
+            try:
+                snapshot=controlled_binding(stage,s,match,"status")
+                state=await game_control.request(snapshot)
+                require(state.get("phase") in ("warming","armed","running"),"Выдача пароля для этого матча сейчас закрыта.")
+                fresh=stage.read()
+                require(controlled_binding(stage,fresh,match,"status")==snapshot and match not in fresh["results"]
+                        and (uid in fresh["groups"][match] or uid in fresh.get("observers",{}).get(match,[]))
+                        and match_credentials(stage,fresh,match,uid)==credentials,
+                        "Доступ изменился. Попробуй /ffa connect заново.")
+            except GameControlError as e:
+                raise RuleError(str(e)) from None
         addr,secret=credentials
         mode="Игровое место: войди как игрок, после проверки нажми Ready." if uid in s["groups"][match] else "Место наблюдателя: оставайся в Spectate."
         await reply(i,f"{mode}\nАдрес: \u0060{addr}\u0060\nПароль: \u0060{secret}\u0060\nНе пересылай и не показывай в эфире.")
@@ -783,9 +803,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         async with game_lock:
             try:
                 state=stage.read()
-                binding=active_binding(state,game_channel,match,op=op)
-                observers={stage.player_profile(uid)[1] for uid in state.get("observers",{}).get(match,[])}
-                binding["spectators"]=sorted({sid for sid in observers if sid and sid not in binding["steam"]})
+                binding=controlled_binding(stage,state,match,op)
                 key=access_key(i,match)
                 if op in {"prepare","close"}:
                     access.pop(key,None)
