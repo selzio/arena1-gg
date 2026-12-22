@@ -95,34 +95,42 @@ class QuakeRcon:
     def __init__(self, context, zmq, port, secret, password_cfg, marker):
         self.context, self.zmq, self.port, self.secret = context, zmq, port, secret
         self.password_cfg, self.marker = password_cfg, marker
+        self.identity_bytes = b"arena1-control"
+        self.dealer = None
+
+    def open_dealer(self):
+        dealer=self.context.socket(self.zmq.DEALER)
+        dealer.linger=0
+        dealer.identity=self.identity_bytes
+        dealer.plain_username=b"rcon"
+        dealer.plain_password=self.secret
+        dealer.zap_domain=b"rcon"
+        dealer.connect(f"tcp://127.0.0.1:{self.port}")
+        return dealer
 
     async def command(self, cmd):
-        dealer = self.context.socket(self.zmq.DEALER)
-        dealer.linger = 0
-        dealer.identity = b"arena1-" + secrets.token_hex(7).encode()
-        dealer.plain_username = b"rcon"
-        dealer.plain_password = self.secret
-        dealer.zap_domain = b"rcon"
+        if self.dealer is None:
+            self.dealer=self.open_dealer()
+            await self.dealer.send_string("register")
+            await asyncio.sleep(0.1)
+        dealer=self.dealer
         unique = "arena1ack" + secrets.token_hex(8)
-        try:
-            dealer.connect(f"tcp://127.0.0.1:{self.port}")
-            await dealer.send_string("register")
-            await dealer.send_string(cmd)
-            await dealer.send_string("echo " + unique)
-            stop = time.monotonic() + 1.7
-            lines = []
-            while time.monotonic() < stop and len(lines) < 512:
-                left = max(1, int((stop-time.monotonic())*1000))
-                if not await dealer.poll(left):
-                    break
-                for msg in await dealer.recv_multipart():
-                    row = msg.decode("utf-8","replace").strip()
-                    if row.removesuffix("^7").strip() == unique:
-                        return lines
-                    if not row.startswith("zmq RCON command"):
-                        lines.extend(row.splitlines())
-        finally:
-            dealer.close()
+        await dealer.send_string(cmd)
+        await dealer.send_string("echo " + unique)
+        stop = time.monotonic() + 1.7
+        lines = []
+        while time.monotonic() < stop and len(lines) < 512:
+            left = max(1, int((stop-time.monotonic())*1000))
+            if not await dealer.poll(left):
+                break
+            for msg in await dealer.recv_multipart():
+                row = msg.decode("utf-8","replace").strip()
+                if row.removesuffix("^7").strip() == unique:
+                    return lines
+                if not row.startswith("zmq RCON command"):
+                    lines.extend(row.splitlines())
+        dealer.close()
+        self.dealer=None
         raise GameControlError("server-unverified")
 
     async def cvar(self, name):
