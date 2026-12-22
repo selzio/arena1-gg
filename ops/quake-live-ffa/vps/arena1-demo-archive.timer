@@ -1,0 +1,11 @@
+[Unit]
+Description=Check finalized ARENA1 POV demos for exact matches
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+AccuracySec=15s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
