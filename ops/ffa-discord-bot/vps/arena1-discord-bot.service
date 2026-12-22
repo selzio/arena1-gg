@@ -1,0 +1,27 @@
+[Unit]
+Description=ARENA1 FFA Discord tournament bot (one live instance)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=arena1bot
+Group=arena1bot
+SupplementaryGroups=arena1control
+WorkingDirectory=/opt/arena1-bot/current/ops/ffa-discord-bot
+EnvironmentFile=/etc/arena1/discord-bot.env
+LoadCredential=discord.token:/etc/arena1/private/discord.token
+ExecStart=/bin/sh /opt/arena1-bot/current/ops/ffa-discord-bot/vps/run-bot.sh
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/arena1bot/db /srv/arena1/public-feed
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+Restart=on-failure
+RestartSec=8s
+TimeoutStopSec=8s
+
+[Install]
+WantedBy=multi-user.target

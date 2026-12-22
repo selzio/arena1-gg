@@ -1,0 +1,31 @@
+[Unit]
+Description=Local ARENA1 FFA bridge (Unix-only interface)
+After=arena1-quake-live.service
+Requires=arena1-quake-live.service
+
+[Service]
+Type=simple
+User=arenaql
+Group=arena1control
+EnvironmentFile=/etc/arena1/game-control.env
+LoadCredential=rcon.secret:/srv/arenaql/private/rcon.secret
+LoadCredential=stats.secret:/srv/arenaql/private/stats.secret
+RuntimeDirectory=arena1-game-control
+RuntimeDirectoryMode=0750
+StateDirectory=arena1-game-control
+StateDirectoryMode=0700
+ExecStart=/opt/arena1-control/venv/bin/python -B /opt/arena1-bot/current/ops/ffa-discord-bot/game_bridge.py --socket /run/arena1-game-control/control.sock --lease /var/lib/arena1-game-control/lease.json --db ${STAGE_DB} --profiles ${PROFILES_DB} --channel ${TOURNAMENT_CHANNEL} --bot-uid ${BOT_UID} --quake-base ${QUAKE_BASE} --rcon-port ${RCON_PORT} --stats-port ${STATS_PORT} --rcon-secret %d/rcon.secret --stats-secret %d/stats.secret --marker ${QUAKE_MARKER}
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/var/lib/arena1bot/db
+ReadWritePaths=/srv/arenaql/pilot/baseq3
+RestrictAddressFamilies=AF_UNIX AF_INET
+Restart=on-failure
+RestartSec=4s
+TimeoutStopSec=5s
+
+[Install]
+WantedBy=multi-user.target
