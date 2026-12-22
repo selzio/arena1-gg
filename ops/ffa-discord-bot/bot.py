@@ -11,6 +11,7 @@ from discord import app_commands
 from discord.ext import tasks
 from tournament import RULES, RuleError, Tournament, morning_checkin_window, require, steam_id, utc_text, registration_open
 from checkin_timing import stage_checkin_times
+from game_control import GameControlError, UnixGameControl, active_binding
 from public_stage import MAP_NAMES, MAP_SCREENSHOTS, SITE_URL, public_slug, stage_map, write_public_feed
 
 log = logging.getLogger("arena1")
@@ -133,7 +134,7 @@ async def sync_morning_checkins_once(client, guild_id, stages, refresh_announcem
             log.warning("Morning check-in synchronization failed (%s)",type(e).__name__)
 
 
-def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=None, public_channels=(), test_channels=()):
+def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=None, public_channels=(), test_channels=(), *, game_control=None, game_channel=None):
     from sys import path
     path.insert(0,str(BASE.parent/"ffa-seeding"))
     from server import qlstats
@@ -149,6 +150,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     pending_stage_access={}
     closed_access=set()
     announcement_lock=asyncio.Lock()
+    game_lock=asyncio.Lock()
     channel_databases=channel_databases or {}
     public_channels=set(public_channels)
     test_channels=set(test_channels)
@@ -158,6 +160,9 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     primary_channel=db.read().get("announcement_channel")
     if primary_channel in public_channels:
         public_stages.setdefault(primary_channel,db)
+
+    require(not game_control or game_channel in public_stages,
+            "Управление Quake требует отдельного явно указанного публичного турнирного канала.")
 
     stage_selection=ContextVar("arena1_stage_channel",default=None)
 
@@ -192,6 +197,8 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             return None
         if key in access:
             return access[key]
+        if game_control and state.get("announcement_channel")==game_channel:
+            return None
         if state.get("announcement_channel") not in test_channels and uid in state.get("groups",{}).get(match,[]):
             return stage_access.get(common_key(stage,state))
         return None
@@ -384,6 +391,8 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         uid=member(i);match=match.strip().upper();s=event_db(i).read()
         require(match in s.get("groups",{}) and match not in s["results"], "Нет незавершённого матча.")
         require(uid in s["groups"][match] or uid in s.get("observers",{}).get(match,[]),"Ты не допущен к этому матчу.")
+        if game_control and s.get("announcement_channel")==game_channel and uid not in s["groups"][match]:
+            require(event_db(i).player_profile(uid)[1],"Наблюдателю нужен проверенный SteamID в профиле. Обратись к организатору.")
         credentials=match_credentials(event_db(i),s,match,uid)
         require(credentials,"Организатор ещё не открыл вход.")
         addr,secret=credentials
@@ -568,6 +577,8 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
 
     @admin.command(name="stage-access",description="Передать реальный адрес и пароль игрового сервера для личной рассылки")
     async def prepare_stage_access(i:discord.Interaction):
+        require(not game_control or event_channel(i)!=game_channel,
+                "Для управляемого сервера используй /ffa-admin game prepare.")
         organizer(i)
         stage=event_db(i);s=stage.read();channel=event_channel(i)
         require(channel not in test_channels and getattr(i,"channel_id",None) not in test_channels,
@@ -692,6 +703,8 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
 
     @admin.command(name="access",description="Открыть личную выдачу адреса и пароля для матча")
     async def open_access(i:discord.Interaction,match:str):
+        require(not game_control or event_channel(i)!=game_channel,
+                "Для управляемого сервера используй /ffa-admin game prepare.")
         organizer(i); match=match.strip().upper();s=event_db(i).read()
         require(match in s.get("groups",{}) and match not in s["results"],"Нет незавершённого матча.")
         # Avoid leaking password in command invocation; accept it in a modal.
@@ -735,7 +748,10 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         require(re.fullmatch(r"[1-8](?:\s*,\s*[1-8]){0,7}",places.strip()),"Введи номера в порядке финиша: 2,1,4,3.")
         roster=s["groups"][k];positions=[int(v)-1 for v in places.split(",")]
         require(all(n<len(roster) for n in positions),"В списке есть номер вне состава.")
-        event_db(i).score(k,[roster[n] for n in positions],proof);access.pop(access_key(i,k),None)
+        await accept_match_score(i,k,[roster[n] for n in positions],proof)
+
+    async def accept_match_score(i,k,order,proof):
+        event_db(i).score(k,order,proof);access.pop(access_key(i,k),None)
         s=event_db(i).read()
         msg="Места утверждены."
         formed_final=s["phase"]=="final" and k!="FINAL"
@@ -748,6 +764,90 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             delivered=await send_stage_dms(i,event_db(i),s,{"FINAL"})
             if delivered:
                 await reply(i,delivered.strip())
+
+    game=app_commands.Group(name="game",description="Закрытое управление турнирным сервером Quake")
+
+    def game_admin(i):
+        organizer(i)
+        require(game_control and getattr(i,"channel_id",None)==game_channel and event_channel(i)==game_channel,
+                "Управление Quake доступно только в настроенном канале официального турнира.")
+        require(getattr(i.guild,"owner_id",None)==i.user.id
+                or bool(organizer_role and any(role.id==organizer_role for role in i.user.roles)),
+                "Нужна роль организатора турнира; общего права Manage Server недостаточно.")
+
+    async def game_operation(i,match,op,confirm=False):
+        game_admin(i)
+        stage=event_db(i)
+        match=match.strip().upper()
+        await i.response.defer(ephemeral=True)
+        async with game_lock:
+            try:
+                state=stage.read()
+                binding=active_binding(state,game_channel,match,op=op)
+                observers={stage.player_profile(uid)[1] for uid in state.get("observers",{}).get(match,[])}
+                binding["spectators"]=sorted({sid for sid in observers if sid and sid not in binding["steam"]})
+                key=access_key(i,match)
+                if op in {"prepare","close"}:
+                    access.pop(key,None)
+                    closed_access.add(key)
+                response=await game_control.request(binding)
+                fresh=stage.read()
+                latest=active_binding(fresh,game_channel,match,op="status")
+                require(all(latest[k]==binding[k] for k in ("message","match","map","steam")),
+                        "Этап или состав изменился во время запроса. Выдача пароля не открыта.")
+            except GameControlError as e:
+                raise RuleError(str(e)) from None
+            if op=="prepare":
+                access[key]=(game_control.address,response["password"])
+                closed_access.discard(key)
+                text=f"Матч {match}: карта {binding['map']} и новый пароль подтверждены. Состав и допущенные наблюдатели получают доступ через /ffa connect."
+            elif op=="arm":
+                text=f"Состав матча {match} подтверждён. Игроки нажимают Ready в Quake; принудительного старта нет."
+            elif op=="close":
+                text=f"Вход в матч {match} закрыт, пароль заменён."
+            elif op=="result":
+                rows=sorted(response["rows"],key=lambda row:-row["score"])
+                roster={fresh["players"][uid]["steam"]:uid for uid in fresh["groups"][match]}
+                if confirm:
+                    await accept_match_score(i,match,[roster[r["steam"]] for r in rows],f"Quake Live MATCH_REPORT {response['guid']}")
+                    return
+                text=f"Матч {match}: результат сервера (ещё не сохранён).\n"
+                text+="\n".join(f"{n}. {nick(fresh,roster[r['steam']])}: {r['score']}" for n,r in enumerate(rows,1))
+                text+="\nДля записи результата повтори /ffa-admin game result с confirm:true."
+            else:
+                phase={"warming":"разминка под контролем","armed":"ждём Ready","running":"игра идёт",
+                       "finished":"завершён","review":"нужна ручная сверка","locked":"вход закрыт"}[response["phase"]]
+                text=f"Матч {match} · {binding['map']} · {phase}."
+            await reply(i,text)
+
+    @game.command(name="prepare",description="Загрузить карту этапа и открыть защищённую разминку")
+    async def prepare_game(i:discord.Interaction,match:str,confirm:bool=False):
+        game_admin(i)
+        require(confirm,"Подтверди смену карты и пароля параметром confirm:true.")
+        await game_operation(i,match,"prepare")
+
+    @game.command(name="status",description="Проверить настоящий игровой сервер и привязку матча")
+    async def status_game(i:discord.Interaction,match:str):
+        await game_operation(i,match,"status")
+
+    @game.command(name="ready",description="Разрешить штатный старт после сверки SteamID. Все нажимают Ready.")
+    async def ready_game(i:discord.Interaction,match:str,confirm:bool=False):
+        game_admin(i)
+        require(confirm,"Подтверди разрешение Ready параметром confirm:true.")
+        await game_operation(i,match,"arm")
+
+    @game.command(name="result",description="Посмотреть или подтвердить результат из Quake Live")
+    async def result_game(i:discord.Interaction,match:str,confirm:bool=False):
+        await game_operation(i,match,"result",confirm)
+
+    @game.command(name="close",description="Закрыть вход и сменить пароль закончившегося матча")
+    async def close_game(i:discord.Interaction,match:str,confirm:bool=False):
+        game_admin(i)
+        require(confirm,"Подтверди закрытие входа параметром confirm:true.")
+        await game_operation(i,match,"close")
+
+    if game_control:
+        admin.add_command(game)
 
     @admin.command(name="publish",description="Опубликовать составы или результаты в текущем канале без личных данных")
     async def publish(i:discord.Interaction,results:bool=False):
@@ -1175,6 +1275,8 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             stage=channel_databases.get(channel_id,db).read()
             phase=stage.get("phase")
             self.snapshot=stage_snapshot(stage)
+            if not game_control or channel_id!=game_channel:
+                self.remove_item(self.game_tools)
             has_post=bool(stage.get("announcement_message"))
             self.create.disabled=has_post or phase not in (None,"registration")
             self.edit.disabled=not has_post or phase not in ("registration","checkin")
@@ -1227,6 +1329,23 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         @discord.ui.button(label="Назначить матч",style=discord.ButtonStyle.secondary,row=2)
         async def timing(self,i,button):
             await self.operate(i,show_form,lambda:ScheduleForm(self.channel_id),True)
+
+        @discord.ui.button(label="Управление Quake",style=discord.ButtonStyle.secondary,row=4)
+        async def game_tools(self,i,button):
+            async def show(j):
+                game_admin(j)
+                state=event_db(j).read()
+                options=[discord.SelectOption(label=k,value=k) for k in state.get("groups",{})
+                         if k not in state.get("results",{})]
+                require(options,"Нет назначенных незавершённых матчей.")
+                class Games(discord.ui.View):
+                    @discord.ui.select(placeholder="Состояние назначенного матча",options=options,max_values=1)
+                    async def game_status(self,k,select):
+                        await button_action(k,in_stage,game_channel,game_operation,select.values[0],"status")
+                await j.response.send_message("Выбери матч для проверки состояния. "
+                    "Действия с подтверждением: /ffa-admin game prepare, ready, result, close.",
+                    view=Games(timeout=180),ephemeral=True)
+            await self.operate(i,show)
 
         @discord.ui.button(label="Сервер и пароль этапа",style=discord.ButtonStyle.secondary,row=4)
         async def prepare_access(self,i,button):
@@ -1381,7 +1500,12 @@ def main():
             channels[channel_id]=Tournament(path.with_name(f"stage-{channel_id}.sqlite3"),channel_profiles)
     public_file=os.getenv("ARENA1_PUBLIC_FEED_PATH")
     public_channels={int(raw.strip()) for raw in os.getenv("ARENA1_PUBLIC_CHANNELS","").split(",") if raw.strip()}
-    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID","0")),primary,channels,public_file,public_channels,test_channels)
+    control_vars=[os.environ.get(k,"").strip() for k in ("ARENA1_GAME_SOCKET","ARENA1_GAME_ADDRESS","ARENA1_GAME_CHANNEL")]
+    require(all(control_vars) or not any(control_vars),"Нужно задать все параметры ARENA1_GAME_* или ни одного.")
+    game_control=UnixGameControl(*control_vars[:2]) if all(control_vars) else None
+    game_channel=int(control_vars[2]) if game_control else None
+    bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID","0")),primary,channels,public_file,public_channels,test_channels,
+                      game_control=game_control,game_channel=game_channel)
     bot.run(token)
 
 if __name__=="__main__":
