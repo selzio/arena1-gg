@@ -1,0 +1,102 @@
+@font-face{font-family:Xolonium;src:url('/fonts/Xolonium-Regular.woff2') format('woff2');font-weight:100 500;font-display:swap}
+@font-face{font-family:Xolonium;src:url('/fonts/Xolonium-Bold.woff2') format('woff2');font-weight:600 900;font-display:swap}
+html:has(.a1-unified){--a1-bg:#101010;--a1-panel:#171717;--a1-text:#e0e0e0;--a1-heading:#fff;--a1-muted:#aaa;--a1-rule:#383a40;--a1-accent:#ff785f;--a1-nav:#101010;--a1-on-accent:#15110d}
+html[data-theme="light"]:has(.a1-unified){--a1-bg:#f4f4f6;--a1-panel:#fff;--a1-text:#111;--a1-heading:#0a0a0a;--a1-muted:#555;--a1-rule:#d6d5d9;--a1-accent:#9f3526;--a1-nav:rgba(255,255,255,.96);--a1-on-accent:#fff}
+.a1-menu,.a1-menu *{box-sizing:border-box}
+.a1-menu{position:fixed;inset:0 0 auto;z-index:200;background:var(--a1-nav);color:var(--a1-text);font:700 .81rem/1.15 Xolonium,system-ui,sans-serif;backdrop-filter:blur(12px);border-bottom:1px solid var(--a1-rule)}
+.a1-menu a{text-decoration:none;color:var(--a1-muted)}
+.a1-menu-bar{height:48px;max-width:1112px;padding:0 16px;margin:auto;display:flex;align-items:center;justify-content:space-between}
+.a1-menu .a1-brand{font-size:15px;font-weight:900;letter-spacing:2px;color:var(--a1-heading)}
+.a1-brand span{color:var(--a1-accent)}
+.a1-controls{display:flex;align-items:center;gap:2px}
+.a1-menu button{border:0;background:transparent;color:var(--a1-muted);padding:8px;font:inherit;cursor:pointer}
+.a1-menu button[aria-pressed="true"],.a1-menu a:hover,.a1-menu button:hover{color:var(--a1-accent)}
+.a1-menu .a1-theme{font-size:19px;line-height:1}
+.a1-links{height:32px;width:min(720px,100%);margin:auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.a1-links a{display:grid;place-items:center;text-align:center;padding:2px 3px;border-bottom:2px solid transparent;font-size:clamp(.63rem,2.55vw,.8rem)}
+.a1-links a[aria-current="page"]{border-bottom-color:var(--a1-accent);color:var(--a1-accent)}
+.a1-menu :focus-visible{outline:2px solid var(--a1-accent);outline-offset:-2px}
+.a1-unified #root>div>header:not(.a1-menu){display:none!important}
+.a1-unified[data-arena-shell="react"]{--accent:var(--a1-accent);--accent-contrast:var(--a1-on-accent);--accent-border:color-mix(in srgb,var(--a1-accent),transparent 72%);--accent-subtle:color-mix(in srgb,var(--a1-accent) 12%,var(--a1-panel))}
+html:has(body.a1-unified[data-arena-shell="viewer"]){color-scheme:dark}
+html[data-theme="light"]:has(body.a1-unified[data-arena-shell="viewer"]){color-scheme:light}
+.a1-unified[data-arena-shell="viewer"]{background:var(--a1-bg);color:var(--a1-text)}
+.a1-unified[data-arena-shell="viewer"] main{padding-top:80px;font-family:system-ui,sans-serif}
+.a1-unified[data-arena-shell="viewer"] .heading{display:none}
+.a1-unified[data-arena-shell="viewer"] .intro{padding-top:clamp(2rem,6vw,4.6rem)}
+.a1-unified[data-arena-shell="viewer"] .intro h1{color:var(--a1-heading);font-weight:800}
+.a1-unified[data-arena-shell="viewer"] .intro :is(h1 span,.eyebrow){color:var(--a1-accent)}
+.a1-unified[data-arena-shell="viewer"] .viewer{border:1px solid var(--a1-rule);border-radius:.55rem;color-scheme:dark}
+.a1-unified[data-arena-shell="lab"]{background:var(--a1-bg);color:var(--a1-text);padding-top:80px}
+.a1-unified[data-arena-shell="lab"] .header h1{color:var(--a1-heading)}
+
+/* Matte paper rather than the old full-page decorative grid. */
+body[data-arena-shell]::before{display:none!important}
+body.a1-unified[data-arena-shell="react"]{background:var(--a1-bg);--bg:var(--a1-bg);--bg-card:var(--a1-panel);--scrollbar-track:var(--a1-bg)}
+
+/* The masthead carries the same original lockup as the cover. */
+.a1-menu{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1080px) minmax(0,1fr);height:80px;font-family:ui-monospace,"SFMono-Regular",Consolas,monospace}
+.a1-menu-bar{grid-area:1/2;width:100%;height:79px;max-width:none;padding:0;pointer-events:none}
+.a1-menu-bar>*{pointer-events:auto}
+.a1-menu .a1-brand{display:flex;align-items:center;flex:none;min-height:44px}
+.a1-menu .a1-brand-mark{width:clamp(132px,17vw,176px);height:auto;display:block}
+.a1-controls{border-left:1px solid var(--a1-rule);padding-left:10px;gap:0}
+.a1-menu button{min-width:35px;min-height:40px;letter-spacing:.06em;font-size:.71rem}
+.a1-menu .a1-theme{min-width:39px}
+.a1-links{grid-area:1/2;z-index:1;justify-self:center;align-self:stretch;width:fit-content;height:auto;grid-template-columns:repeat(5,max-content);gap:clamp(.6rem,1.2vw,1.25rem)}
+.a1-links a{padding:1px 4px 0;position:relative;border-bottom:0;white-space:nowrap;letter-spacing:.035em;font-size:.79rem}
+.a1-links a[aria-current="page"]{color:var(--a1-heading)}
+.a1-links a[aria-current="page"]::after{content:"";position:absolute;inset:auto 4px 0;height:2px;background:var(--a1-accent)}
+.ffa-cover .ffa-eyebrow,.ffa-cover figcaption{font-family:ui-monospace,"SFMono-Regular",Consolas,monospace}
+.ffa-cover .ffa-eyebrow{font-weight:700}
+@media(min-width:1020px) and (max-width:1112px){
+  .a1-menu{grid-template-columns:16px minmax(0,1fr) 16px}
+}
+@media(max-width:1019px){
+  .a1-menu{grid-template-columns:minmax(0,1fr);grid-template-rows:45px 34px}
+  .a1-menu-bar{grid-area:1/1;width:100%;height:45px;padding:0 16px;border-bottom:1px solid var(--a1-rule)}
+  .a1-menu .a1-brand-mark{width:clamp(119px,28vw,150px)}
+  .a1-controls{border:0;padding:0}
+  .a1-links{grid-area:2/1;width:min(100%,640px);height:34px;grid-template-columns:repeat(5,minmax(0,1fr));gap:0}
+  .a1-links a{padding:0 2px;font-size:clamp(.58rem,2.55vw,.76rem);letter-spacing:0}
+  .a1-links a[aria-current="page"]::after{inset-inline:12px}
+  .a1-menu button{min-width:32px}
+}
+
+/* Match the coral used by the original ARENA1 mark. */
+html[data-theme]{--a1-scroll-thumb:#ff785f;--a1-scroll-track:#101010;scrollbar-color:var(--a1-scroll-thumb) var(--a1-scroll-track)}
+html[data-theme="light"]{--a1-scroll-thumb:#9f3526;--a1-scroll-track:#f4f4f6}
+html[data-theme]::-webkit-scrollbar-thumb{background-color:var(--a1-scroll-thumb);border-radius:3px}
+html[data-theme]::-webkit-scrollbar-track{background-color:var(--a1-scroll-track)}
+
+/* Dark outer page only. Source: charcoal panel of the Slash/TankJr/Klesk cover. */
+html:not([data-theme="light"]) body[data-arena-shell]{
+  background-image:url("/assets/arena1-unified/arena1-charcoal-paper-v1.webp")!important;
+  background-repeat:repeat!important;
+  background-size:1064px 1290px!important;
+}
+
+/* NO ALLIES: poster accents around the interface, never over controls or artwork. */
+html:not([data-theme="light"]):has(.a1-unified){
+  --club-paper:#f0dbb9;--club-coral:#ff785f;--club-teal:#79aeaa;
+  --club-paper-edge:#bca27b;--club-tape:rgba(208,177,127,.18);
+}
+html:not([data-theme="light"]) body.a1-unified :is(.ffa-panel,#view .stage-tile,#view .stage-info){box-shadow:0 2px 0 #08070775}
+html:not([data-theme="light"]) body.a1-unified :is(.ffa-next-kicker,.ffa-stats dd,.ffa-panel h2,.stage-label strong,.stage-info h2,.section-heading){color:var(--club-paper)}
+html:not([data-theme="light"]) body.a1-unified :is(.ffa-stats dt,.group .results-label){color:var(--club-teal)}
+html:not([data-theme="light"]) body.a1-unified .a1-links a[aria-current="page"]::after{
+  height:3px;background:var(--club-coral);
+  clip-path:polygon(0 30%,16% 10%,30% 25%,63% 0,100% 24%,98% 75%,73% 90%,54% 75%,26% 100%,0 78%);
+}
+html:not([data-theme="light"]) body.a1-unified :is(.ffa-stats,#view .stage-stack,.stage-info){position:relative}
+html:not([data-theme="light"]) body.a1-unified :is(.ffa-stats,#view .stage-stack)::before{
+  content:"";position:absolute;z-index:1;pointer-events:none;top:-2px;right:clamp(.5rem,3vw,1.6rem);width:clamp(30px,8vw,82px);height:5px;
+  background:var(--club-paper-edge);opacity:.75;clip-path:polygon(0 42%,8% 0,20% 26%,33% 12%,59% 27%,83% 2%,94% 24%,100% 72%,93% 87%,72% 66%,56% 88%,34% 72%,19% 100%,0 78%);
+}
+html:not([data-theme="light"]) body.a1-unified :is(.ffa-panel,#view .stage-info) :is(h2,.ffa-next-kicker){position:relative}
+html:not([data-theme="light"]) body.a1-unified :is(.ffa-panel#draw,#view .stage-info)::after{
+  content:"";position:absolute;top:0;right:.85rem;pointer-events:none;width:28px;height:7px;transform:translateY(-50%) rotate(-7deg);
+  background:repeating-linear-gradient(92deg,var(--club-tape) 0 5px,transparent 5px 6px);clip-path:polygon(0 15%,98% 0,95% 32%,100% 55%,96% 100%,0 88%,5% 45%)
+}
+html:not([data-theme="light"]) body.a1-unified:is([data-arena-shell="lab"],[data-arena-shell="viewer"]) :is(.header,.intro) h1{color:var(--club-paper)}
+html:not([data-theme="light"]) body.a1-unified:is([data-arena-shell="lab"],[data-arena-shell="viewer"]) :is(.header,.intro) .eyebrow{color:var(--club-teal)}

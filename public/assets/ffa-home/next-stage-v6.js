@@ -1,0 +1,118 @@
+/* Latest public ARENA1 stage on the standalone FFA landing. */
+(() => {
+  "use strict";
+  const PHASES = ["registration", "checkin", "groups", "final", "published", "scheduled", "live", "running"];
+  const ACTIVE = ["live", "running", "groups", "final"];
+  const STALE_AFTER = 15 * 60;
+  const copy = {
+    ru: {next:"Ближайший этап", current:"Текущий этап", later:"Следующий этап пока не объявлен.", unavailable:"Не удалось подтвердить актуальность расписания.", loading:"Проверяем расписание…", list:"Все этапы", details:"Участники и расписание", register:"Регистрация в Discord", checkinAction:"Подтвердить участие в Discord", noDate:"Дата уточняется", registration:"Регистрация открыта", checkin:"Идёт подтверждение участия", groups:"Групповой этап", final:"Финал", published:"Анонсирован", scheduled:"Запланирован", live:"Идёт", running:"Идёт"},
+    en: {next:"Next stage", current:"Current stage", later:"The next stage hasn’t been announced yet.", unavailable:"Couldn’t verify the latest schedule.", loading:"Checking the schedule…", list:"All stages", details:"Players and schedule", register:"Register on Discord", checkinAction:"Check in on Discord", noDate:"Date to be announced", registration:"Registration open", checkin:"Check-in open", groups:"Group stage", final:"Final", published:"Announced", scheduled:"Scheduled", live:"Live", running:"Live"}
+  };
+  function validDate(v) { return typeof v==="number" && Number.isFinite(v) && v>0 && v<8.64e12; }
+  function select(events, now) {
+    const valid=events.filter(e=>e && typeof e.id==="string" && e.id.length>0 && typeof e.title==="string" && e.title.trim() && PHASES.includes(e.phase));
+    return valid.find(e=>["live","running"].includes(e.phase))
+      || valid.filter(e=>ACTIVE.includes(e.phase) && validDate(e.starts) && e.starts<=now).sort((a,b)=>b.starts-a.starts)[0]
+      || valid.filter(e=>validDate(e.starts) && e.starts>=now).sort((a,b)=>a.starts-b.starts)[0]
+      || valid.find(e=>!validDate(e.starts))
+      || null;
+  }
+  let feed=null, fetched=false, section=null, signature="", pending=false;
+  const node=(tag, label, cls)=>{
+    const x=document.createElement(tag);
+    if(label!==null) x.textContent=label;
+    if(cls) x.className=cls;
+    return x;
+  };
+  const link=(label,href,cls)=>{
+    const a=node("a",label,cls);a.href=href;return a;
+  };
+
+const FFA_MAP_PREVIEWS = Object.freeze({
+  almostlost: ["Almost Lost", "/assets/ffa-editorial/map-almost-lost-720-v1.webp"],
+  campgrounds: ["Campgrounds", "/assets/ffa-editorial/map-campgrounds-720-v1.webp"],
+  asylum: ["Asylum", "/assets/ffa-editorial/map-asylum-720-v1.webp"],
+  bloodrun: ["Blood Run", "/assets/ffa-editorial/map-blood-run-720-v1.webp"]
+});
+
+function stageMapImage(stage, lang, className) {
+  const explicit = [stage.map, stage.map_name].find(value => typeof value === "string" && value.trim());
+  const key = explicit ? explicit.toLowerCase().trim().replace(/[\s_-]+/g, "") :
+    !Object.hasOwn(stage, "map") && !Object.hasOwn(stage, "map_name") && stage.id === "f14bce14771e82b7" ? "almostlost" : "";
+  const selected = Object.hasOwn(FFA_MAP_PREVIEWS, key) ? FFA_MAP_PREVIEWS[key] : null;
+  if (!selected) return null;
+  const [name, src] = selected;
+  const image = document.createElement("img");
+  image.className = className;
+  image.alt = lang === "ru" ? `Скриншот карты ${name}` : `Screenshot of the ${name} map`;
+  image.width = 320;
+  image.height = 180;
+  image.loading = "lazy";
+  image.decoding = "async";
+  image.addEventListener("error", () => image.remove(), {once:true});
+  image.src = src;
+  return image;
+}
+
+  function copyField(e,key,lang){const value=lang==="en"?e[key+"_en"]:null;return typeof value==="string"&&value.trim()?value:e[key];}
+  function render() {
+    const hero=document.querySelector(".ffa-wrap .ffa-hero");
+    if(!hero) return;
+    const lang=document.documentElement.lang==="en"?"en":"ru", t=copy[lang], now=Date.now()/1000;
+    const trustworthy=feed && validDate(feed.updated_at) && now-feed.updated_at<STALE_AFTER;
+    const e=trustworthy?select(feed.events,now):null;
+    const key=JSON.stringify([lang,fetched,!!trustworthy,e]);
+    if(section?.isConnected && key===signature) return;
+    if(!section?.isConnected) {
+      section=node("section",null,"ffa-next-stage");
+      section.setAttribute("aria-labelledby","ffa-next-title");
+      const stats=hero.nextElementSibling;
+      const anchor=stats?.matches(".ffa-stats")?stats:hero;
+      anchor.after(section);
+    }
+    signature=key;
+    hero.classList.toggle("ffa-stage-banner-ready",fetched);
+    const label=e && ACTIVE.includes(e.phase) && (!validDate(e.starts)||e.starts<=now)?t.current:t.next;
+    const text=node("div",null,"ffa-next-text");
+    const heading=node("h2",label,"ffa-next-kicker");heading.id="ffa-next-title";
+    text.append(heading);
+    const actions=node("div",null,"ffa-next-actions");
+    const url="/tournaments/?lang="+lang;
+    if(e) {
+      text.append(node("p",copyField(e,"title",lang),"ffa-next-name"));
+      const display=validDate(e.starts)?new Intl.DateTimeFormat(lang,{dateStyle:"long",timeStyle:"short",timeZoneName:undefined}).format(new Date(e.starts*1000)):t.noDate;
+      text.append(node("p",t[e.phase]+" · "+display,"ffa-next-meta"));
+      const description=copyField(e,"description",lang);
+      if(typeof description==="string" && description.trim()) text.append(node("p",description,"ffa-next-description"));
+      if(["registration","checkin"].includes(e.phase) && typeof e.announcement_url==="string" && /^https:\/\/discord\.com\/channels\/\d+\/\d+\/\d+$/.test(e.announcement_url)) {
+        actions.append(link(e.phase==="checkin"?t.checkinAction:t.register,e.announcement_url,"ffa-next-primary"));
+      }
+      actions.append(link(t.details,url+"&stage="+encodeURIComponent(e.id),"ffa-next-more"));
+    } else {
+      text.append(node("p",!fetched?t.loading:trustworthy?t.later:t.unavailable,"ffa-next-name"));
+      actions.append(link(t.list,url,"ffa-next-more"));
+    }
+    const shot=e?stageMapImage(e,lang,"ffa-next-map"):null;
+    section.classList.toggle("ffa-next-with-map",Boolean(shot));
+    section.replaceChildren(...(shot?[shot,text,actions]:[text,actions]));
+  }
+  async function refresh(){
+    if(pending) return; pending=true;
+    try {
+      const res=await fetch("/tournaments/data.json",{cache:"no-store",headers:{Accept:"application/json"}});
+      if(!res.ok) throw Error("feed");
+      const replacement=await res.json();
+      if(!Array.isArray(replacement?.events)) throw Error("events");
+      feed=replacement;
+    } catch { /* Keep the last snapshot only while still fresh. */ }
+    finally {pending=false;fetched=true;render();}
+  }
+  const style=node("style",null);
+  style.textContent=".ffa-stage-banner-ready .ffa-status{display:none}.ffa-next-stage{display:flex;align-items:center;justify-content:space-between;gap:1rem 2rem;margin:.35rem 0 1.2rem;padding:clamp(1rem,3vw,1.75rem);border:1px solid var(--a1-rule,#3c3937);border-left:3px solid var(--a1-accent,#ff785f);background:var(--a1-panel,#171717);color:var(--a1-text,#eee);overflow-wrap:anywhere}.ffa-next-text{min-width:0}.ffa-next-kicker{margin:0 0 .35rem;color:var(--a1-accent,#ff785f);font:700 .78rem/1.35 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.12em}.ffa-next-name{margin:0;font:800 clamp(1.25rem,4vw,2.05rem)/1.13 Xolonium,system-ui,sans-serif;color:var(--a1-heading,#fff)}.ffa-next-meta,.ffa-next-description{margin:.45rem 0 0;line-height:1.5}.ffa-next-meta{color:var(--a1-muted,#aaa)}.ffa-next-description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:pre-line}.ffa-next-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.7rem 1rem;flex:0 1 auto}.ffa-next-actions a{font-weight:700;line-height:1.35}.ffa-next-primary{display:inline-block;color:white!important;background:#464fc2;padding:.6rem .8rem;text-decoration:none}.ffa-next-more{color:var(--a1-accent,#ff785f)!important;text-underline-offset:.2em}@media(max-width:680px){.ffa-next-stage{align-items:flex-start;flex-direction:column}}";
+  style.textContent += ".ffa-next-map{width:clamp(96px,17vw,182px);height:auto;aspect-ratio:16/9;object-fit:cover;flex:none;border-radius:.32rem}.ffa-next-with-map .ffa-next-text{flex:1;min-width:0}@media(max-width:680px){.ffa-next-with-map{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:start;gap:.7rem}.ffa-next-map{width:92px}.ffa-next-with-map .ffa-next-actions{grid-column:1/-1}}";
+  document.head.append(style);
+  const root=document.getElementById("root");
+  if(root) new MutationObserver(render).observe(root,{childList:true,subtree:true});
+  new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
+  render();refresh();window.setInterval(refresh,60000);
+})();

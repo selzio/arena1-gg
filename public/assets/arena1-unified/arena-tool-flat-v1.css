@@ -1,0 +1,12 @@
+/* Linked only by the Demo Viewer and Respawn Lab shells. */
+html[data-theme] body[data-arena-shell] {
+  background-color: #101214 !important;
+  background-image: none !important;
+}
+body[data-arena-shell]::before { display: none !important; }
+html[data-theme] body[data-arena-shell] > .a1-menu {
+  background: #17191b !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-bottom-color: #303337;
+}

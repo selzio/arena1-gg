@@ -18,7 +18,8 @@ install -d -m 0750 -o arenaql -g arenaql "$home" "$home/baseq3" "$home/demos"
 install -d -m 0755 /opt/arena1-duel/releases "$dest"
 install -m 0755 "$source_dir/run.sh" "$dest/run.sh"
 install -m 0644 "$source_dir/live_stats.py" "$source_dir/archive.py" "$source_dir/disk_guard.py" "$dest/"
-install -m 0644 "$source_dir/server.cfg.in" "$source_dir/README.md" "$dest/"
+install -m 0644 "$source_dir/server.cfg.in" "$source_dir/README.md" "$source_dir/arena1-workshop.txt" "$dest/"
+install -m 0644 -o arenaql -g arenaql "$source_dir/arena1-workshop.txt" "$home/baseq3/arena1-workshop.txt"
 python3 - "$source_dir/server.cfg.in" "$home" "$private" <<'PY'
 import pathlib,sys,secrets,os,pwd
 template,home,private=map(pathlib.Path,sys.argv[1:])

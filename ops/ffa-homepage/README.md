@@ -1,0 +1,7 @@
+# ARENA1 FFA homepage
+
+Uses the navigation component from the published tools pages and the common RU/EN and theme providers. The pilot copy is in `src/pages/FfaHome.tsx`; the date and registration remain unannounced. Run `npm ci`, then `npx vite build --config ops/ffa-homepage/vite.config.ts`. The standalone build can be served at the exact root without routing other pages through it.
+
+The current Mac gateway already serves `ffa-home.html` at the exact ARENA1 root. Keep its previous `index.html` and all existing tool routes. Copy the generated hashed `dist-ffa-home/assets/ffa-home/` into the matching public assets directory before atomically replacing `ffa-home.html` with `dist-ffa-home/ops/ffa-homepage/index.html`. Back up the previously deployed landing separately. No gateway restart or DNS change is needed for subsequent revisions. For initial setup only, see `stage-gateway.py`.
+
+The editorial artwork lives in `public/assets/ffa-editorial/`: the original ARENA1 vector lockup and the Quake Live `levelshots/almostlost.jpg` map view. The latter is an original game levelshot, not a photo of an ARENA1 match. Keep its in-page credit. Copy `assets/ffa-editorial/` along with the hashed `assets/ffa-home/` when publishing this revision.

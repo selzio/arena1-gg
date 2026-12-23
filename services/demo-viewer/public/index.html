@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Demo Viewer — Arena1</title>
+  <meta name="description" content="Watch your Quake Live demos in the browser. X-Ray, stock textures and your own HUD/cfg.">
+  <link rel="stylesheet" href="./viewer.css">
+</head>
+<body>
+  <main>
+    <header class="heading"><div><a class="brand" href="https://arena1.gg">ARENA<span>1</span></a><span class="crumb"> / SKILL / DEMOS</span></div></header>
+    <section class="intro"><div><p class="eyebrow">QUAKE LIVE</p><h1>Demo viewer<span>.</span></h1></div></section>
+    <section class="viewer" aria-label="Demo viewer">
+      <div class="screen" id="screen" tabindex="0">
+        <canvas id="canvas" width="1280" height="720" tabindex="-1" aria-label="Quake Live demo"></canvas>
+        <div class="gesture-surface" id="gestures" aria-label="Click to pause, double-click or double-tap either side to seek"></div>
+        <div class="filebar player-ui"><span class="live-dot"></span><span id="filename">No demo selected</span><button id="library-toggle" class="text-button" aria-label="Demo library" aria-expanded="false">Library</button><label class="text-button">Open demo<input id="demo-next" type="file" accept=".dm_68,.dm_73,.dm_90,.dm_91" hidden></label></div>
+        <div class="empty" id="empty">
+          <div class="crosshair" aria-hidden="true"><span></span></div>
+          <h2>Open your demo</h2><p>Drop a file here or choose one from your device.</p>
+          <label class="primary">Choose demo <span>↗</span><input id="demo" type="file" accept=".dm_68,.dm_73,.dm_90,.dm_91" hidden></label>
+          <small>.dm_68 / .dm_73 / .dm_90 / .dm_91</small>
+        </div>
+        <section id="demo-ended" class="demo-ended-panel" aria-label="Playback finished" hidden>
+          <h2 id="demo-ended-title">Demo finished</h2>
+          <p id="demo-ended-name"></p>
+          <div class="demo-ended-actions">
+            <button id="demo-replay" class="primary">Watch again ↻</button>
+            <label class="secondary">Open another demo ↑<input id="demo-ended-file" type="file" accept=".dm_68,.dm_73,.dm_90,.dm_91" hidden></label>
+          </div>
+          <button id="demo-ended-library" class="text-button">Open library</button>
+        </section>
+        <div class="loading" id="loading" hidden><span class="spinner"></span><p id="status" role="status">Loading</p><progress id="progress" max="100" aria-label="Loading"></progress></div>
+        <button id="audio-unlock" class="audio-unlock" hidden>Tap to enable sound</button>
+        <div class="seek-feedback" id="seek-feedback" aria-live="polite" hidden></div>
+        <div class="transport player-ui">
+          <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Demo position" disabled>
+          <div class="transport-row">
+            <button id="pause" class="icon" type="button" disabled aria-label="Pause" title="Pause (Space)" data-paused="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true" focusable="false"><g class="pause-glyph"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></g><path class="play-glyph" d="M8 5.5a.8.8 0 0 1 1.2-.7l10 6.5a.8.8 0 0 1 0 1.4l-10 6.5a.8.8 0 0 1-1.2-.7Z"/></svg></button>
+            <button id="back" class="icon" disabled title="Back 10 seconds">−10</button><button id="forward" class="icon" disabled title="Forward 10 seconds">+10</button>
+            <span id="time" class="time">00:00 / --:--</span><span class="spacer"></span>
+            <button id="xray" class="xray-button on" role="switch" aria-checked="true" aria-label="X-Ray" title="Enemy outlines through walls">X-RAY</button>
+            <select id="speed" aria-label="Playback speed" title="Playback speed" disabled><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option><option value="1.5">1.5×</option><option value="2">2×</option><option value="4">4×</option></select>
+            <div class="volume"><button id="sound-toggle" class="icon" aria-label="Enable sound" title="Enable sound"><svg class="volume-icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M11 5 6 9H3v6h3l5 4V5Z" fill="currentColor"/><path d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button><input id="volume" type="range" min="0" max="100" value="60" aria-label="Volume" disabled></div>
+            <button id="settings-toggle" class="icon" aria-label="Player settings" aria-expanded="false" title="Player settings">⚙</button>
+            <button id="fullscreen" class="icon" aria-label="Fullscreen" title="Fullscreen (F)">⛶</button>
+          </div>
+        </div>
+        <section class="settings settings-popup" id="settings" role="dialog" aria-labelledby="settings-title" hidden>
+          <header class="settings-header"><h2 id="settings-title">Settings</h2><button id="settings-close" class="icon" aria-label="Apply and close settings">×</button></header>
+          <div class="settings-body">
+            <fieldset><legend>Display</legend>
+              <label class="brightness-setting" for="brightness">Brightness <output id="brightness-value">135%</output></label>
+              <input id="brightness" type="range" min="80" max="200" value="135" aria-label="Brightness">
+              <label class="brightness-setting" for="fov">FOV <input id="fov-number" type="number" min="60" max="160" step="1" value="105" inputmode="numeric" aria-label="FOV value"></label>
+              <input id="fov" type="range" min="60" max="160" step="1" value="105" aria-label="FOV">
+            </fieldset>
+            <fieldset><legend>Graphics</legend>
+              <label class="brightness-setting" for="picmip">Texture detail · picmip <output id="picmip-value">1</output></label>
+              <input id="picmip" type="range" min="0" max="6" step="1" value="1" aria-label="Picmip">
+              <p class="visual-hint">0 · detailed — 6 · smooth</p>
+              <label class="vertex-setting"><input id="vertex-light" type="checkbox"> Vertex lighting</label>
+            </fieldset>
+            <fieldset><legend>Players</legend>
+              <label class="brightness-setting" for="player-models">Player models</label>
+              <select id="player-models"><option value="uniform">Uniform · Keel bright</option><option value="original">Original player models</option></select>
+            </fieldset>
+            <details class="settings-details"><summary>HUD &amp; profile</summary>
+              <div class="profile"><div class="profile-icon">▦</div><div><strong id="profile-name">Default</strong><p id="profile-description">Quake Live · stock HUD</p></div><span id="profile-badge">ACTIVE</span></div>
+              <label class="secondary">Import your profile <span>↑</span><input id="hud" type="file" accept=".cfg,.menu,.zip,.ttf,.otf,.tga,.jpg,.png,.h" multiple hidden></label>
+              <p class="hint">CFG, MENU or ZIP. The default profile is used unless you import your own.</p>
+              <button id="reset-hud" class="text-button" hidden>Restore defaults</button>
+              <details id="hud-report" hidden><summary>Import report</summary><div id="hud-report-content"></div></details>
+            </details>
+            <details class="settings-details"><summary>Keyboard &amp; touch</summary><div class="keyboard-help">← / → &nbsp; ±5 seconds<br>J / L &nbsp; ±10 seconds<br>Space / K &nbsp; pause<br>Double-click or double-tap either side &nbsp; ±10 seconds</div></details>
+          </div>
+          <footer class="settings-footer"><p id="settings-status" role="status">Up to date</p><button id="apply-visuals" class="primary settings-apply" type="button">Apply changes ✓</button><small>Changes also apply when you close settings.</small></footer>
+        </section>
+        <section id="library-panel" class="library-popup player-ui" role="dialog" aria-label="Demo library" hidden>
+          <div class="section-title"><span>DEMO LIBRARY</span><button id="library-close" class="icon" aria-label="Close library">×</button></div>
+          <label class="library-save-option"><input type="checkbox" id="library-autosave" checked> Save opened demos in this browser</label>
+          <p class="hint">Browser storage is not a backup. Clearing site data removes saved copies.</p>
+          <input id="library-search" type="search" placeholder="Search demos" aria-label="Search demos">
+          <p id="library-count" class="hint"></p>
+          <p id="library-empty" class="hint">Open a demo to add it to your library.</p>
+          <div id="library-list"></div>
+          <p id="library-notice" class="hint" role="status"></p>
+        </section>
+        <div id="message" class="message player-message" role="alert" hidden></div>
+      </div>
+    </section>
+    <footer><span>ARENA1 / DEMO VIEWER</span><pre id="log" hidden aria-hidden="true"></pre></footer>
+  </main>
+  <script type="module" src="./viewer.mjs"></script>
+</body></html>

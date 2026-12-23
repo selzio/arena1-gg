@@ -1,0 +1,2 @@
+# Mobile dust and countdown
+Use apply.py SOURCE_ROOT OUTPUT_ROOT against the current live files to preserve site changes unrelated to motion. Copy the six versioned assets from public/assets before atomically installing the two output pages. No restart required. Mobile Tournaments now uses the same split-digit effect as Home; desktop Tournaments stays compact. Reduced-motion users can explicitly enable only dust and countdown animation in the mobile menu. This preference is local to the site.

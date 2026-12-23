@@ -1,0 +1,54 @@
+@import url("/assets/ffa-editorial/match-hud-v11.css");
+.ffa-landing{padding-top:80px;color:var(--text-heading);--ffa-accent:#ff785f;--ffa-line:#383a40;font:1rem/1.55 system-ui,sans-serif}
+[data-theme="light"] .ffa-landing{--ffa-accent:#9f3526;--ffa-line:#d6d5d9}
+.ffa-wrap{width:min(1080px,calc(100% - 2rem));margin:auto}.ffa-hero{padding:clamp(2rem,6vw,4.6rem) 0 2rem}.ffa-eyebrow,.ffa-stats dt{font-family:ui-monospace,monospace;letter-spacing:.08em}.ffa-eyebrow{color:var(--ffa-accent);font-weight:700}
+.ffa-hero h1{font-family:'Xolonium','Tektur',system-ui,sans-serif;font-size:clamp(2.55rem,9vw,6.9rem);letter-spacing:-.06em;line-height:1;margin:.42rem 0 1rem}.ffa-lead{max-width:55ch;font-size:clamp(1.05rem,2.7vw,1.3rem);color:var(--text)}
+.ffa-cta{display:inline-block;margin-top:1.3rem;padding:.7rem 1rem;border-radius:.33rem;background:var(--ffa-accent);color:#15110d;text-decoration:none;font-weight:800}[data-theme="light"] .ffa-cta{color:#fff}.ffa-status{margin-top:.7rem;font-size:.92rem;color:var(--text)}
+.ffa-landing a:focus-visible{outline:3px solid var(--ffa-accent);outline-offset:4px}.ffa-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--ffa-line);background:var(--bg-card);border-radius:.55rem;margin-bottom:1rem}.ffa-stats div{padding:.85rem 1rem}.ffa-stats div+div{border-left:1px solid var(--ffa-line)}.ffa-stats dt{color:var(--text);font-size:.76rem;text-transform:uppercase}.ffa-stats dd{margin:.2rem 0 0;font-size:clamp(1rem,3vw,1.45rem);font-weight:800}
+.ffa-grid{display:grid;grid-template-columns:1fr 1fr;gap:1rem;padding-bottom:1rem}.ffa-panel{scroll-margin-top:96px;padding:clamp(1rem,3.5vw,1.6rem);background:var(--bg-card);border:1px solid var(--ffa-line);border-radius:.55rem}.ffa-panel h2{font-size:clamp(1.45rem,4vw,2rem);line-height:1.12;margin-bottom:1rem}.ffa-panel ol,.ffa-panel ul{padding-left:1.25em;color:var(--text)}.ffa-panel li+li{margin-top:.45rem}
+.ffa-footer{border-top:1px solid var(--ffa-line);padding:1.15rem 0 2rem}.ffa-footer nav{display:flex;flex-wrap:wrap;gap:.6rem 1.1rem}.ffa-footer a{color:var(--text);text-underline-offset:.2em}
+@media(max-width:620px){.ffa-grid{grid-template-columns:1fr}.ffa-stats{grid-template-columns:1fr 1fr}.ffa-stats div:nth-child(3){border-left:0}.ffa-stats div:nth-child(n+3){border-top:1px solid var(--ffa-line)}}
+
+
+/* EDGE-inspired cover: original game image and original wordmark share one canvas. */
+.ffa-hero{padding:clamp(.85rem,2.6vw,2.4rem) 0 1.85rem}
+.ffa-cover{position:relative;isolation:isolate;overflow:hidden;display:grid;align-items:center;min-height:clamp(340px,49vw,525px);margin:0;border:1px solid var(--ffa-line);border-radius:.55rem;background:#151515;color:#fff}
+.ffa-cover-shot{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center 47%;z-index:-2}
+.ffa-cover::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(12,12,12,.04) 12%,rgba(12,12,12,.10) 37%,rgba(12,12,12,.68) 70%,rgba(12,12,12,.87)),linear-gradient(0deg,#0b0b0bb3,transparent 31%)}
+.ffa-cover-text{width:min(51%,36rem);justify-self:end;padding:1.2rem clamp(1.3rem,4vw,3.8rem) 2rem 0}
+.ffa-cover .ffa-eyebrow{color:#f5f4f1;text-shadow:0 1px 5px #090909;font-size:clamp(.66rem,1.15vw,.9rem);letter-spacing:.11em;text-transform:uppercase}
+.ffa-cover h1{margin:.8rem 0 0;line-height:1}
+.ffa-cover h1 img{display:block;width:100%;height:auto;filter:drop-shadow(0 2px 8px #09090990)}
+.ffa-cover figcaption{position:absolute;inset:auto auto .85rem 1rem;max-width:calc(100% - 2rem);padding:.28rem .5rem;border-left:2px solid #ff785f;background:#0a0a0abd;color:#fff6ed;font: .72rem/1.25 ui-monospace,monospace}
+.ffa-hero-details{padding-top:1.3rem}
+@media(max-width:620px){
+  .ffa-cover{min-height:clamp(345px,89vw,470px);align-items:end}
+  .ffa-cover::before{background:linear-gradient(0deg,#101010f0 1%,#101010c9 31%,#10101054 54%,transparent 78%)}
+  .ffa-cover-shot{object-position:49% 43%}
+  .ffa-cover-text{width:100%;justify-self:start;padding:0 1.2rem 3.2rem}
+  .ffa-cover h1 img{width:min(100%,25rem)}
+}
+
+.ffa-hero-details .ffa-lead{max-width:64ch}
+.ffa-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem .75rem;margin-top:1.3rem}
+.ffa-actions .ffa-cta{margin:0}
+.ffa-actions .ffa-cta-secondary{border:1px solid #5865f2;background:#5865f2;color:#fff}
+.ffa-actions .ffa-cta-secondary:hover{border-color:#4752c4;background:#4752c4}
+.ffa-actions .ffa-cta-secondary:focus-visible{outline:2px solid #5865f2;outline-offset:3px}
+
+
+.ffa-footer{display:grid;grid-template-columns:1.25fr .9fr 1fr 1fr;gap:1.4rem 1.1rem;padding:1.55rem 0 2rem}
+.ffa-footer .ffa-footer-group{display:flex;flex-direction:column;align-items:flex-start;gap:.38rem;min-width:0;font-size:.89rem}
+.ffa-footer h2{font:700 .78rem/1.25 ui-monospace,monospace;letter-spacing:.065em;text-transform:uppercase;color:var(--text-heading);margin-bottom:.18rem}
+.ffa-footer .ffa-footer-group p{color:var(--text);max-width:28ch}
+.ffa-footer-brand img{display:block;width:126px;height:auto}
+.ffa-footer .ffa-footer-logo-light,[data-theme="light"] .ffa-footer .ffa-footer-logo-dark{display:none}
+[data-theme="light"] .ffa-footer .ffa-footer-logo-light{display:block}
+.ffa-footer a:hover{color:var(--ffa-accent)}
+@media(max-width:700px){.ffa-footer{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.25rem 1rem}}
+
+.ffa-game-badge{position:absolute;inset:clamp(.7rem,2vw,1.25rem) auto auto clamp(.75rem,2vw,1.25rem);display:flex;align-items:center;min-height:32px;border:1px solid #ffffff45;border-radius:.27rem;background:#101010de;z-index:1}
+.ffa-game-badge:hover{border-color:#ff785f}
+.ffa-game-badge img{display:block;width:clamp(118px,13vw,151px);height:auto}
+
+.ffa-landing .ffa-hero-details .ffa-lead{max-width:100%;margin:0;padding:clamp(.75rem,2vw,1rem) clamp(.8rem,2.3vw,1.25rem);border-left:3px solid var(--a1-accent,var(--ffa-accent,#ff785f));border-radius:.25rem;background:var(--a1-panel,var(--bg-card,#171717));color:var(--a1-heading,var(--text-heading,#fff));font-size:clamp(1.02rem,2.4vw,1.34rem);font-weight:650;line-height:1.43;text-wrap:pretty}noscript .hero .lead{padding:.7rem 1rem;border-left:3px solid #ff785f;font-size:1.15rem;font-weight:650}

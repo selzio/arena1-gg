@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 170 320">
+<defs>
+  <linearGradient id="fade" x2="0" y2="1">
+    <stop stop-color="white" stop-opacity="0"/><stop offset=".11" stop-color="white" stop-opacity=".94"/>
+    <stop offset=".38" stop-color="white" stop-opacity=".75"/><stop offset=".74" stop-color="white" stop-opacity=".42"/>
+    <stop offset="1" stop-color="white" stop-opacity="0"/>
+  </linearGradient>
+  <mask id="fall" mask-type="alpha"><rect width="170" height="320" fill="url(#fade)"/></mask>
+  <filter id="weather" x="-20%" y="-12%" width="140%" height="124%">
+    <feTurbulence type="fractalNoise" baseFrequency=".102 .031" numOctaves="3" seed="14" result="grain"/>
+    <feDisplacementMap in="SourceGraphic" in2="grain" scale="12" xChannelSelector="R" yChannelSelector="G"/>
+    <feGaussianBlur stdDeviation="1.1"/>
+  </filter>
+</defs>
+<g mask="url(#fall)" filter="url(#weather)">
+  <path fill="#070605" opacity=".63" d="M35 0h107c1 15-11 26-16 47-3 17-7 32-10 52l-6 113-9-40-7-63-3 134-7 53-6-121-8-92-6 61-8 77-2-96-8-61-6 41-12 26 6-82z"/>
+  <path fill="#795c3d" opacity=".31" d="M48 7l19 1-12 26-4 34-7 109-5-49 1-66zm61 2 18 3-11 47-4 43 3 62-5 58-3-74-1-56z"/>
+  <path fill="#bba182" opacity=".21" d="M63 15l6 13-4 49-2 105-4-53 2-80zm59 12 7 2-4 29-6 39-1 33-2-46zM94 79l5 15 1 70-3 25-1-38z"/>
+  <path fill="none" stroke="#3a2a1d" stroke-width="1.6" opacity=".82" d="M70 22q-1 36 3 65t-1 69l1 61M99 25q-2 45 0 74l-3 89M125 47q-3 17-4 35l-4 69"/>
+</g>
+</svg>

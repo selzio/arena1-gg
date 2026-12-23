@@ -1,0 +1,96 @@
+/* A compact arena scoreboard: one strip, three typographic readouts. */
+.ffa-landing .ffa-wrap > dl.ffa-stats {
+  --hud-edge:#9e79654d;
+  --hud-number:#f7f4ee;
+  --hud-label:#d5c1a5;
+  --hud-mark:#ff866b;
+  --hud-panel:#100c09b0;
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  overflow:hidden;
+  margin:0;
+  border:0;
+  border-top:2px solid var(--hud-mark);
+  border-bottom:1px solid var(--hud-edge);
+  border-radius:0;
+  background:linear-gradient(90deg,transparent 0%,var(--hud-panel) 7% 93%,transparent 100%);
+}
+.ffa-landing .ffa-wrap > .ffa-hero + dl.ffa-stats{margin-top:clamp(20px,2.65vw,32px)}
+.ffa-landing .ffa-wrap > dl.ffa-stats > div{
+  position:relative;
+  display:flex;
+  flex-direction:column;
+  justify-content:center;
+  align-items:center;
+  text-align:center;
+  min-width:0;
+  padding:clamp(14px,2vw,22px) clamp(12px,2.3vw,26px);
+  border:0;
+}
+.ffa-landing .ffa-wrap > dl.ffa-stats > div + div{border-inline-start:1px solid var(--hud-edge)}
+.ffa-landing .ffa-wrap > dl.ffa-stats > div > dt{
+  order:1;
+  margin:.4rem 0 0;
+  color:var(--hud-label);
+  font-family:ui-monospace,"SFMono-Regular",Consolas,monospace;
+  font-size:clamp(.65rem,1.32vw,.83rem);
+  font-weight:650;
+  line-height:1.25;
+  letter-spacing:.075em;
+  text-transform:uppercase;
+}
+.ffa-landing .ffa-wrap > dl.ffa-stats dd{
+  margin:0;
+  color:var(--hud-number);
+  line-height:.98;
+}
+.ffa-landing .ffa-wrap > dl.ffa-stats .ffa-stat-number{
+  font-family:Xolonium,system-ui,sans-serif;
+  color:var(--hud-number);
+  font-size:clamp(2.3rem,6.1vw,4.15rem);
+  font-weight:700;
+  font-variant-numeric:tabular-nums;
+  text-shadow:0 2px 2px #100c09;
+  letter-spacing:-.045em;
+}
+@media(max-width:430px){
+  .ffa-landing .ffa-wrap > dl.ffa-stats > div{padding-inline:6px}
+  .ffa-landing .ffa-wrap > dl.ffa-stats > div > dt{letter-spacing:.02em}
+}
+html[data-theme="light"] .ffa-landing .ffa-wrap > dl.ffa-stats{
+  --hud-edge:#cbb5a4;--hud-number:#30231e;--hud-label:#604739;
+  --hud-mark:#a83a2b;--hud-panel:#f5ebdf;
+}
+html[data-theme="light"] .ffa-landing .ffa-wrap > dl.ffa-stats .ffa-stat-number{text-shadow:none}
+
+/* Wash away the scoreboard chrome so the brick is the visible surface. */
+.ffa-landing .ffa-wrap > dl.ffa-stats {
+  border:0;
+  overflow:visible;
+  background:none;
+}
+.ffa-landing .ffa-wrap > dl.ffa-stats > div + div{border-inline-start:0}
+.ffa-landing .ffa-wrap > dl.ffa-stats > div{
+  padding-block:clamp(8px,1.5vw,17px) clamp(10px,1.65vw,19px);
+  background:radial-gradient(ellipse at center,#0c09068c,transparent 71%);
+}
+html body .ffa-landing .ffa-wrap > dl.ffa-stats > div > dt{
+  color:var(--hud-label);text-shadow:0 1px 2px #17100c;
+}
+html[data-theme="light"] .ffa-landing .ffa-wrap > dl.ffa-stats > div{background:none}
+html[data-theme="light"] body .ffa-landing .ffa-wrap > dl.ffa-stats > div > dt{text-shadow:none}
+/* The source WebP includes doodles in the transparent side margins. */
+.ffa-landing img.ffa-cover-shot {
+  clip-path:polygon(7% 0,94% 0,93.4% 20%,93.9% 33%,94% 48%,94.9% 66%,94.9% 78%,96% 100%,2.5% 100%,2.5% 77%,5.5% 68%,5.9% 51%,6.7% 37%,7.4% 25%,7.1% 13%);
+}
+
+/* Keep compact tool panels unchanged; open the rhythm of editorial sections. */
+.ffa-landing .ffa-wrap{--ffa-panel-spacing:clamp(17px,2vw,27px)}
+.ffa-landing .ffa-wrap > .ffa-next-stage{
+  margin-block:clamp(17px,2.35vw,31px) clamp(24px,3.2vw,42px);
+}
+.ffa-landing .ffa-wrap > .ffa-grid{margin-top:clamp(17px,2vw,27px)}
+.ffa-landing footer.ffa-footer{margin-top:clamp(26px,3.2vw,42px)}
+body[data-arena-shell="tournaments"] main > .hero{padding-bottom:clamp(19px,2.6vw,32px)}
+body[data-arena-shell="tournaments"] #view > .section + .section{margin-top:clamp(24px,3.6vw,43px)}
+body[data-arena-shell="tournaments"] #view .stage-stack{gap:clamp(16px,2vw,24px)}
