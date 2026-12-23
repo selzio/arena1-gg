@@ -18,6 +18,5 @@ fi
 PYTHONHOME=/opt/arena1-elo/runtime-python312
 export PYTHONHOME PYTHONNOUSERSITE=1 PYTHONPATH="$release/minqlxtended.zip"
 export LD_LIBRARY_PATH="$PYTHONHOME/lib:/srv/arenaql/server/linux64"
-export LD_PRELOAD="$release/minqlxtended.x64.so"
 cd /srv/arenaql/server
-exec /usr/bin/stdbuf -oL -eL /srv/arenaql/server/qzeroded.x64 +set fs_basepath /srv/arenaql/server +set fs_homepath "$home" +set net_ip 136.148.174.14 +set net_port "$port" "${strict[@]}" +set sv_serverType 2 +set sv_workshopFile arena1-workshop.txt +set sv_demoRecord "$record" +set qlx_plugins arena1_elo +set qlx_pluginsPath "$release/plugins" +set qlx_mapinfoScan 0 +set qlx_logLevel INFO
+exec /usr/bin/stdbuf -oL -eL /usr/bin/env LD_PRELOAD="$release/minqlxtended.x64.so" /srv/arenaql/server/qzeroded.x64 +set fs_basepath /srv/arenaql/server +set fs_homepath "$home" +set net_ip 136.148.174.14 +set net_port "$port" "${strict[@]}" +set sv_serverType 2 +set sv_workshopFile arena1-workshop.txt +set sv_demoRecord "$record" +set qlx_plugins arena1_elo +set qlx_pluginsPath "$release/plugins" +set qlx_mapinfoScan 0 +set qlx_logLevel INFO
