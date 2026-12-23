@@ -1,0 +1,76 @@
+diff --git a/src/server/hooks.c b/src/server/hooks.c
+index ef9c2b4..41a4d3f 100644
+--- a/src/server/hooks.c
++++ b/src/server/hooks.c
+@@ -303,6 +303,62 @@ void __cdecl My_SV_DropClient(client_t* drop, const char* reason) {
+     SV_DropClient(drop, reason);
+ }
+ 
++
++/* ARENA1 opt-in billboard item. The game uses configstring 715 for Workshop references.
++ * This is the same operation as the upstream minqlx workshop plugin, retaining all
++ * engine-provided references and the existing no-Python demo extension.
++ * Only set arena1_banner_workshop_id after the item is downloaded and verified. */
++static int Arena1_BannerReference(const char* id, char* refs, size_t cap) {
++    size_t n = id ? strlen(id) : 0;
++    if (!n || n > 20 || id[0] == '0' || strspn(id, "0123456789") != n)
++        return 0;
++    /* Steam PublishedFileId_t is uint64. Reject overflowing 20-digit values. */
++    if (n == 20 && strcmp(id, "18446744073709551615") > 0)
++        return 0;
++    size_t len = strlen(refs);
++    for (const char* start = refs; *start;) {
++        start += strspn(start, " \t\r\n");
++        size_t token = strcspn(start, " \t\r\n");
++        if (token == n && !strncmp(start, id, n))
++            return 0;
++        start += token;
++    }
++    int separator = len && !strchr(" \t\r\n", refs[len - 1]);
++    if (len + (size_t)separator + n + 2 > cap)
++        return 0;
++    if (separator) refs[len++] = ' ';
++    memcpy(refs + len, id, n);
++    refs[len + n] = ' ';
++    refs[len + n + 1] = '\0';
++    return 1;
++}
++static void Arena1_AppendBannerWorkshop(void) {
++    if (!Cvar_FindVar || !SV_GetConfigstring || !SV_SetConfigstring)
++        return;
++    const cvar_t* configured = Cvar_FindVar("arena1_banner_workshop_id");
++    if (!configured || !configured->string || !configured->string[0])
++        return; /* no configured ID: exact stock behaviour */
++    char references[MAX_STRING_CHARS] = {0};
++    SV_GetConfigstring(715, references, sizeof(references));
++    references[sizeof(references) - 1] = '\0';
++    if (Arena1_BannerReference(configured->string, references, sizeof(references))) {
++        SV_SetConfigstring(715, references);
++        DebugPrint("ARENA1: appended configured banner Workshop reference.\n");
++    }
++    /* Verify the actual value after the engine sets it, without logging other item IDs. */
++    char confirmed[MAX_STRING_CHARS] = {0};
++    SV_GetConfigstring(715, confirmed, sizeof(confirmed));
++    confirmed[sizeof(confirmed) - 1] = '\0';
++    int found = 0;
++    for (const char* start = confirmed; *start;) {
++        start += strspn(start, " \t\r\n");
++        size_t token = strcspn(start, " \t\r\n");
++        if (token == strlen(configured->string) && !strncmp(start, configured->string, token)) { found = 1; break; }
++        start += token;
++    }
++    fprintf(stderr, "ARENA1: banner Workshop client reference verified=%d\n", found);
++}
++
+ void __cdecl My_SV_SpawnServer(char* server, qboolean killBots) {
+ #ifndef NOPY
+     // Backstop under console_command()'s classifier. Getting here from a command it ran in place
+@@ -342,6 +398,8 @@ void __cdecl My_SV_SpawnServer(char* server, qboolean killBots) {
+     SV_SpawnServer(server, killBots);
+     sv_spawning--;
+ 
++    Arena1_AppendBannerWorkshop();
++
+ #ifndef NOPY
+     // We call NewGameDispatcher here instead of G_InitGame when it's not just a map_restart,
+     // otherwise configstring 0 and such won't be initialized and we can't instantiate minqlxtended.Game.
