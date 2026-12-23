@@ -1,0 +1,36 @@
+{
+  "source": "Installed Quake Live baseq3/pak00.pk3",
+  "purpose": "Original item icons used by the simple-items renderer",
+  "files": [
+    {
+      "file": "iconr_red.png",
+      "sourceMember": "icons/iconr_red.png",
+      "sha256": "b89a1e41f5bebdfbff02d504b2f08071e68bd1f5621f0b93bd43612056e243e6"
+    },
+    {
+      "file": "iconr_yellow.png",
+      "sourceMember": "icons/iconr_yellow.png",
+      "sha256": "dfaf812e73c724ef971de3e2d97815bfdc0974167876bdaa6d612f441e13279b"
+    },
+    {
+      "file": "iconh_mega.png",
+      "sourceMember": "icons/iconh_mega.png",
+      "sha256": "25edfb122cc3caf316793d674bf260c962bc4ba95ee74557559782af8fe26c5f"
+    },
+    {
+      "file": "iconw_rocket.png",
+      "sourceMember": "icons/iconw_rocket.png",
+      "sha256": "a5783f082d094da06f4ce872668275bfff98051d16b634ce29bf582073a58d05"
+    },
+    {
+      "file": "iconw_lightning.png",
+      "sourceMember": "icons/iconw_lightning.png",
+      "sha256": "23a925f0f579a8315e983cdc1054c23e62fb550555589560df2109b151c3e0bb"
+    },
+    {
+      "file": "iconw_railgun.png",
+      "sourceMember": "icons/iconw_railgun.png",
+      "sha256": "b192373462b63cc5b1546e23a060f8c8f87d22bd0227d69fdf26676f455e74a6"
+    }
+  ]
+}

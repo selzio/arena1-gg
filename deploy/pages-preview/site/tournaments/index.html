@@ -137,6 +137,31 @@ function stageMapImage(stage, lang, className) {
 
 function copyField(e,key){const value=lang==="en"?e[key+"_en"]:null;return typeof value==="string"&&value.trim()?value:e[key];}
 const opened=new Map();
+/* ARENA1 server stats begin */
+function matchStats(group){
+ const rows=Array.isArray(group.stats)?group.stats.slice(0,8):[];
+ const ru=lang==="ru";
+ const weaponNames={gauntlet:["Перчатка","Gauntlet"],machinegun:["Пулемёт","Machine Gun"],shotgun:["Дробовик","Shotgun"],grenade:["Гранатомёт","Grenade Launcher"],rocket:["Ракетница","Rocket Launcher"],lightning:["Шафт","Lightning Gun"],railgun:["Рейлган","Railgun"],plasma:["Плазмаган","Plasma Gun"],bfg:["BFG","BFG"],nailgun:["Гвоздемёт","Nailgun"],proxmine:["Миномёт","Prox Launcher"],chaingun:["Чейнган","Chaingun"],hmg:["HMG","HMG"]};
+ const stats=el("details",undefined,"match-stats");
+ stats.append(el("summary",ru?"Статистика с сервера":"Server match stats"));
+ const list=el("ul",undefined,"match-stats-list");
+ for(const player of rows){
+   if(!player||typeof player.name!=="string"||!Number.isSafeInteger(player.frags)||!Number.isSafeInteger(player.kills)||!Number.isSafeInteger(player.deaths))continue;
+   const row=el("li",undefined,"match-stats-player");
+   row.append(el("strong",player.name),el("span",ru?("Счёт: "+player.frags+" · Убийства: "+player.kills+" · Смерти: "+player.deaths):("Score: "+player.frags+" · Kills: "+player.kills+" · Deaths: "+player.deaths),"muted"));
+   const weapons=el("ul",undefined,"match-stats-weapons");
+   for(const [key,names] of Object.entries(weaponNames)){
+     const w=player.weapons?.[key];
+     if(!w||!Number.isFinite(w.accuracy_pct)||w.accuracy_pct<0||w.accuracy_pct>100||!Number.isSafeInteger(w.shots)||w.shots<1||!Number.isSafeInteger(w.hits)||w.hits<0||w.hits>w.shots)continue;
+     weapons.append(el("li",names[ru?0:1]+": "+new Intl.NumberFormat(lang,{maximumFractionDigits:1}).format(w.accuracy_pct)+"% ("+w.hits+"/"+w.shots+")","muted"));
+   }
+   if(weapons.children.length)row.append(weapons);
+   list.append(row);
+ }
+ if(!list.children.length)return null;
+ stats.append(list);return stats;
+}
+/* ARENA1 server stats end */
 function stageContent(e,t,detail=false){
  const frag=document.createDocumentFragment();
  const info=summary(e,t,detail?"h2":null,"intro stage-info");
@@ -154,7 +179,7 @@ function stageContent(e,t,detail=false){
    const entry=Number.isFinite(g.join)&&Number.isFinite(g.starts)&&g.join<g.starts;
    box.append(el(detail?"h4":"h5",g.code==="FINAL"?t.final:t.group+" "+g.code));
    if(entry)box.append(el("p",(lang==="ru"?"Вход и разминка: ":"Join and warm-up: ")+date(g.join,t),"muted"));
-   box.append(el("p",(entry?(lang==="ru"?"Начало матча: ":"Match starts: "):"")+date(g.starts,t),"muted"),list(g.players,"chips"),el("p",t.results,"results-label"),results.children.length?results:el("p",t.pending,"muted"));grid.append(box);
+   box.append(el("p",(entry?(lang==="ru"?"Начало матча: ":"Match starts: "):"")+date(g.starts,t),"muted"),list(g.players,"chips"),el("p",t.results,"results-label"),results.children.length?results:el("p",t.pending,"muted"));const stats=matchStats(g);if(stats)box.append(stats);grid.append(box);
  }
  if(detail){schedule.id="schedule";schedule.style.scrollMarginTop="8rem"}
  if(detail){const window=checkinWindow(e);if(window)schedule.append(el("p",window,"muted"))}
@@ -226,4 +251,4 @@ render();
 let previous="";
 async function refresh(){try{const r=await fetch("/tournaments/data.json",{cache:"no-store",headers:{Accept:"application/json"}});if(!r.ok)throw Error();const v=await r.json();if(!v||!Array.isArray(v.events))throw Error();const fingerprint=JSON.stringify(v.events),changed=state!=="ready"||fingerprint!==previous||tourCountdownFresh(data)!==tourCountdownFresh(v);data=v;state="ready";previous=fingerprint;if(changed)render();else status.textContent=(!Number.isFinite(v.updated_at)||Date.now()/1000-v.updated_at>86400)?i[lang].stale:""}catch{if(!data){state="error";render()}}}
 refresh();window.setInterval(refresh,60000);
-</script><aside class="arena1-preview-badge" lang="ru" style="position:fixed;inset:auto 8px 8px auto;padding:6px 8px;background:#171819;color:#fff;border:1px solid #85969a;border-radius:4px;font:12px system-ui;z-index:999;pointer-events:none">Тестовая копия · Preview</aside></body></html>
+</script></body></html>
