@@ -1,0 +1,27 @@
+[Unit]
+Description=ARENA1 Duel finalized demo exact match archive
+After=arena1-duel-stats.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+StateDirectory=arena1-duel-demo-archive
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 /opt/arena1-duel/current/archive.py
+Nice=19
+CPUQuota=25%
+IOWeight=1
+MemoryMax=768M
+TimeoutStartSec=300
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadWritePaths=/srv/arenaql/duel/demos
+CapabilityBoundingSet=CAP_SETUID CAP_SETGID CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER

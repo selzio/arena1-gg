@@ -1,0 +1,25 @@
+[Unit]
+Description=ARENA1 Duel QLStats read-only stats relay
+After=network-online.target arena1-duel.service
+Wants=network-online.target
+Requires=arena1-duel.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+ExecStart=/usr/bin/socat TCP4-LISTEN:27963,bind=136.148.174.14,reuseaddr,fork,range=23.88.103.193/32,max-children=8 TCP4:127.0.0.1:28973
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost 23.88.103.193/32
+TasksMax=20
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,24 @@
+[Unit]
+Description=ARENA1 Duel private stats collector
+After=network.target arena1-duel.service
+Requires=arena1-duel.service
+
+[Service]
+Type=simple
+User=arena1bot
+Group=arena1bot
+UMask=0077
+StateDirectory=arena1-duel-stats
+StateDirectoryMode=0700
+LoadCredential=stats-password:/srv/arenaql/private/arena1-duel-stats-password
+ExecStart=/srv/arena1/stats/venv/bin/python /opt/arena1-duel/current/live_stats.py --db /var/lib/arena1-duel-stats/events.sqlite3 serve --endpoint tcp://127.0.0.1:28973 --password-file ${CREDENTIALS_DIRECTORY}/stats-password
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

@@ -1,3 +1,0 @@
-/* Keep the poster tape, not the stray marks on content cards. */
-html:not([data-theme="light"]) body.a1-unified :is(.ffa-stats,#view .stage-stack)::before,
-html:not([data-theme="light"]) body.a1-unified :is(.ffa-panel#draw,#view .stage-info)::after{content:none}

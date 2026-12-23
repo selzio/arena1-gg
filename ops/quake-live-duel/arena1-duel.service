@@ -1,0 +1,19 @@
+[Unit]
+Description=ARENA1 competitive Duel server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=arenaql
+Group=arenaql
+WorkingDirectory=/srv/arenaql/server
+Environment=HOME=/srv/arenaql/duel
+ExecStart=/opt/arena1-duel/current/run.sh
+NoNewPrivileges=yes
+PrivateTmp=yes
+Restart=on-failure
+RestartSec=5
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

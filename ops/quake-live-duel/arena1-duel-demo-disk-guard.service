@@ -1,0 +1,15 @@
+[Unit]
+Description=ARENA1 Duel demo disk safety guard
+After=arena1-duel.service
+
+[Service]
+Type=oneshot
+User=arenaql
+Group=arenaql
+Environment=PYTHONUNBUFFERED=1
+LoadCredential=rcon.secret:/srv/arenaql/private/arena1-duel-rcon-password
+ExecStart=/opt/arena1-control/venv/bin/python /opt/arena1-duel/current/disk_guard.py
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/arenaql/duel

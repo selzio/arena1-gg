@@ -1,8 +1,0 @@
-.arena-tool-footer{box-sizing:border-box;width:min(1080px,calc(100% - 32px));margin:24px auto 0;padding:28px 0 34px;border-top:1px solid #ffffff26;display:grid;grid-template-columns:1.2fr 1fr 1.1fr 1.1fr;gap:20px 24px;color:var(--a1-text,#e0e0e0);font:400 .89rem/1.45 system-ui,sans-serif}
-.arena-tool-footer-group{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0}
-.arena-tool-footer h2{font:700 .74rem/1.35 ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;color:var(--a1-heading,#fff);margin:0 0 3px}
-.arena-tool-footer p{margin:4px 0 0;max-width:24ch}
-.arena-tool-footer a{color:inherit;text-underline-offset:.2em}
-.arena-tool-footer a:hover,.arena-tool-footer a:focus-visible{color:var(--a1-accent,#ff785f)}
-.arena-tool-footer img{width:126px;height:auto;display:block}
-@media(max-width:680px){.arena-tool-footer{grid-template-columns:1fr 1fr;gap:18px;padding-top:20px;padding-bottom:24px}}
