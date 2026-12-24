@@ -1,0 +1,24 @@
+server {
+    listen 127.0.0.1:8080;
+    server_name _;
+    root /srv/arena1/releases/@RELEASE@;
+    index index.html;
+    # TLS may terminate upstream; never expose the origin scheme/port.
+    absolute_redirect off;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-ARENA1-Release "@RELEASE@" always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    location = /tournaments/data.json { alias /srv/arena1/public-feed/data.json; add_header Cache-Control "no-store" always; }
+    location = / { try_files /index.html =404; }
+    location ^~ /.well-known/acme-challenge/ { root /var/www/arena1-acme; try_files $uri =404; }
+    location ~ (^|/)\. { return 404; }
+    location / { try_files $uri $uri/ =404; }
+    location = /demo-viewer { return 302 /demo-viewer/; }
+    location = /skill/demos { return 302 /skill/demos/; }
+    location /demo-viewer/ {
+        proxy_pass http://127.0.0.1:8766;
+        proxy_set_header Host $http_host;
+        proxy_read_timeout 90s;
+        client_max_body_size 64k;
+    }
+}

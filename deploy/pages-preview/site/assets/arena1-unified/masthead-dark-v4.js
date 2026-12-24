@@ -7,9 +7,9 @@
   const links = [
     ['/', 'Главная', 'Home', ['/']],
     ['/tournaments/', 'Турниры', 'Tournaments', ['/tournaments']],
-    ['/skill/demos', 'Демовьюер', 'Demo Viewer', ['/skill/demos', '/demo-viewer']],
-    ['/skill/respawn-lab', 'Респауны', 'Respawn Lab', ['/skill/respawn-lab', '/respawn-lab']],
-    ['/skill/trainer', 'Тайминги', 'Timing Trainer', ['/skill/trainer']]
+    ['/skill/demos/', 'Демовьюер', 'Demo Viewer', ['/skill/demos', '/demo-viewer']],
+    ['/skill/respawn-lab/', 'Респауны', 'Respawn Lab', ['/skill/respawn-lab', '/respawn-lab']],
+    ['/skill/trainer/', 'Тайминги', 'Timing Trainer', ['/skill/trainer']]
   ];
   const current = location.pathname.replace(/\/+$/, '') || '/';
   const read = key => { try { return localStorage.getItem(key); } catch { return null; } };
