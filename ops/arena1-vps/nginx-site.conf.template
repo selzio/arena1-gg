@@ -13,12 +13,6 @@ server {
     location ^~ /.well-known/acme-challenge/ { root /var/www/arena1-acme; try_files $uri =404; }
     location ~ (^|/)\. { return 404; }
     location / { try_files $uri $uri/ =404; }
-    location = /demo-viewer { return 302 /demo-viewer/$is_args$args; }
-    location = /skill/demos { return 302 /skill/demos/$is_args$args; }
-    location /demo-viewer/ {
-        proxy_pass http://127.0.0.1:8766;
-        proxy_set_header Host $http_host;
-        proxy_read_timeout 90s;
-        client_max_body_size 64k;
-    }
+    # ARENA1_TOOLS_CLOSED=1 — temporarily withdrawn by owner; source retained.
+    location ~* ^/(?:skill|demo-viewer|respawn-lab|respawn-maps|timing-trainer|trainer|demos|respawns)(?:/|$) { return 404; }
 }
