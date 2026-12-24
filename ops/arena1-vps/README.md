@@ -1,0 +1,6 @@
+# ARENA1 public HTTPS (2026-12-24)
+- Production website remains on the GitHub Actions-gated VPS release timer. Render nginx-site.conf.template with the approved release SHA; it is the only inner vhost, loopback 8080. Redirects are relative and retain query arguments.
+- The main page contains a minimal static fallback inside the React root, so essential text and links remain when external assets fail.
+- For direct HTTPS access, use nginx-public-https.conf in /etc/nginx/conf.d/arena1-public-https.conf; only arena1.gg and www.arena1.gg are served externally. Public 80 accepts ACME and redirects; other hostnames rejected; TLS 1.2/1.3. All app services remain loopback-only.
+- Certificate: certbot certonly --webroot -w /var/www/arena1-acme -d arena1.gg -d www.arena1.gg. No certificate/key in Git. Renewal uses certbot.timer and nginx reload deploy hook. Test with curl --resolve arena1.gg:443:136.148.174.14 https://arena1.gg/ (without -k).
+- DNS is a separate cutover: only arena1.gg and www records may move to DNS-only direct VPS after explicit owner approval of loss of Cloudflare proxy protection. Keep authoritative DNS, all unrelated routes/records and prior tunnel recoverable. Rollback to prior proxied CNAMEs.
