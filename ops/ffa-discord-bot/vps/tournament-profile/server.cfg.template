@@ -1,6 +1,6 @@
 set sv_hostname "ARENA1 Tournament FFA"
 set sv_serverType "2"
-set sv_master "0"
+set sv_master "1"
 set sv_maxClients "16"
 set g_maxGameClients "8"
 set sv_fps "40"
