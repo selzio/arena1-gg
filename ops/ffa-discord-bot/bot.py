@@ -1147,6 +1147,8 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
             except discord.HTTPException:
                 await reply(i,"Discord не подтвердил отправку. Проверь канал перед повтором /ffa-admin open.");return
             stage.save_announcement(channel.id,post.id)
+            if autonomous and channel.id==game_channel:
+                stage.enable_autonomous(post.id)
         await reply(i,f"Анонс опубликован: {post.jump_url}. Регистрация открыта.")
 
     async def edit_event_announcement(i,message,title,starts_utc,description,title_en,description_en,map_name):
@@ -1595,6 +1597,12 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         hooks=AutoHooks(stage)
         try:
             async with game_lock:
+                state=stage.read()
+                if state.get("autonomous") and state.get("phase") in ("registration","checkin"):
+                    policy=state.get("event_starts")
+                    if state.get("automation",{}).get("cutoff_synced")!=policy:
+                        if not await refresh_announcement(stage):
+                            stage.auto_set(state["announcement_message"],cutoff_synced=policy)
                 await advance(stage,hooks)
         except (GameControlError,RuleError,discord.HTTPException,OSError,asyncio.TimeoutError) as error:
             log.warning("Tournament automation waiting: %s",getattr(error,"code",type(error).__name__))
@@ -1610,7 +1618,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         await client.wait_until_ready()
         loaded=client.get_guild(guild_id)
         if loaded and loaded.me:
-            log.info("Autonomous private-channel permission: %s",loaded.me.guild_permissions.manage_channels)
+            log.warning("Autonomous private-channel permission: %s",loaded.me.guild_permissions.manage_channels)
 
     @tasks.loop(minutes=10)
     async def sync_steam_names():
