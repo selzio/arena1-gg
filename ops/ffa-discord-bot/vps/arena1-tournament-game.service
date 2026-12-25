@@ -1,0 +1,23 @@
+[Unit]
+Description=ARENA1 dedicated password-protected tournament FFA
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=arenaql
+Group=arenaql
+WorkingDirectory=/srv/arenaql/server
+Environment=LD_PRELOAD=/usr/local/lib/arena1/minqlxtended_nopy.so
+ExecStart=/srv/arenaql/server/run_server_x64.sh +set fs_homepath /srv/arenaql/tournament +set net_ip 136.148.174.14 +set net_port 27965 +set sv_serverType 2 +set sv_demoRecord 1
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/arenaql/tournament
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target

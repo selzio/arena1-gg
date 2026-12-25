@@ -199,6 +199,29 @@ class QuakeRcon:
         check(await self.cvar("g_gameState") in ("PRE_GAME", "POST_GAME"),"busy")
         await self.set_password(secrets.token_urlsafe(24))
 
+    async def finish(self, binding):
+        """Dedicated tournament server only, after a verified MATCH_REPORT."""
+        await self.identity()
+        check(await self.cvar("g_gameState") in ("PRE_GAME", "POST_GAME"), "busy")
+        await self.set_password(secrets.token_urlsafe(24))
+        allowed=set(binding["steam"]) | set(binding["spectators"])
+        # Recheck the slot on every iteration, never kick an unknown player.
+        for _ in range(16):
+            lines=await self.command("status")
+            actual, clients=parse_status(lines)
+            check(set(clients)<=allowed,"review")
+            if not clients:
+                break
+            rows=[line.split() for line in lines if re.match(r"^\s*\d+\s",line)]
+            check(rows and rows[0][-1] in allowed and rows[0][0].isdigit(),"review")
+            await self.command("clientkick " + str(int(rows[0][0])))
+            await asyncio.sleep(0.2)
+        else:
+            check(False,"busy")
+        await self.command("map_restart 0")
+        await self.assert_empty()
+
+
 
 def report_profile(data, map_name):
     return (data.get("MAP")==map_name and data.get("FACTORY")==FACTORY
@@ -263,6 +286,15 @@ class MatchLease:
                         self.update(phase="review")
                         raise
                     self.update(phase="armed")
+                elif op == "access":
+                    check(phase in ("warming","armed","running") and self.stats_alive,"not-ready")
+                    await self.ql.identity()
+                    response["password"]=await self.ql.cvar("g_password")
+                elif op == "finish":
+                    check(phase in ("finished","locked") and bool(self.saved.get("rows")),"no-result")
+                    if phase != "locked":
+                        await self.ql.finish(req)
+                        self.update(phase="locked")
                 elif op == "result":
                     check(phase in ("finished","locked"),"no-result")
                     rows, guid = self.saved.get("rows"),self.saved.get("guid")
@@ -387,6 +419,9 @@ async def run(opts):
     context=zmq.asyncio.Context()
     ql=QuakeRcon(context,zmq,opts.rcon_port,read_secret(opts.rcon_secret),
                  opts.quake_base/"arena1-private-password.cfg",opts.marker)
+    if opts.verify_startup:
+        await ql.identity()
+        LOG.info("Dedicated Quake identity and profile verified")
     def resolve(req):
         check(isinstance(req,dict) and req.get("v")==1 and req.get("channel")==opts.channel
               and isinstance(req.get("match"),str) and isinstance(req.get("op"),str),"bad-request")
@@ -428,6 +463,7 @@ async def run(opts):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--verify-startup",action="store_true")
     for key in ("socket","lease","db","profiles","quake-base","rcon-secret","stats-secret"):
         parser.add_argument("--"+key,type=Path,required=True)
     for key in ("channel","bot-uid","rcon-port","stats-port"):

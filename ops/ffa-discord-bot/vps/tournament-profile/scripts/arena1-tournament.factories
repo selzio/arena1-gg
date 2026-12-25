@@ -1,0 +1,16 @@
+{
+  "id": "arena1ffa",
+  "title": "ARENA1 Tournament FFA",
+  "author": "ARENA1",
+  "description": "55 frags or 15 minutes, all players ready.",
+  "basegt": "ffa",
+  "cvars": {
+    "fraglimit": "55",
+    "timelimit": "15",
+    "g_doWarmup": "1",
+    "g_warmupReadyDelay": "0",
+    "sv_warmupReadyPercentage": "2",
+    "g_maxGameClients": "8",
+    "g_weaponRespawn": "1"
+  }
+}

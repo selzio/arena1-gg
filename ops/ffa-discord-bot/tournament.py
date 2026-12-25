@@ -3,7 +3,7 @@ import json, math, random, re, secrets, sqlite3, subprocess, time
 from contextlib import closing, contextmanager
 from pathlib import Path
 from public_stage import MAP_CATALOG
-from checkin_timing import CHECKIN_LEAD_SECONDS, morning_checkin_window
+from checkin_timing import CHECKIN_LEAD_SECONDS, morning_checkin_window, checkin_lead
 
 RULES = "FFA · 8 игроков + 8 наблюдателей · Ready всех игроков · 55 фрагов или 15 минут"
 _KEEP_MAP = object()
@@ -15,7 +15,7 @@ MATCH_SLOT_SECONDS = MATCH_WARMUP_SECONDS + MATCH_GAME_SECONDS
 def registration_open(state):
     phase=state.get("phase")
     deadline=state.get("checkin_until")
-    return phase=="registration" or (phase=="checkin" and type(deadline) is int and time.time()<deadline)
+    return (phase=="registration" and (not state.get("autonomous") or not state.get("event_starts") or time.time()<state["event_starts"])) or (phase=="checkin" and type(deadline) is int and time.time()<deadline)
 
 STAGES = ("registration", "checkin", "groups", "final", "done", "cancelled")
 
@@ -205,7 +205,7 @@ class Tournament:
             require(starts>now,"Дата турнира должна быть в будущем.")
             deadline=s.get("checkin_until")
             if s.get("phase")=="checkin" and s.get("automatic_checkin") and deadline and now<deadline:
-                deadline=starts-CHECKIN_LEAD_SECONDS
+                deadline=starts-checkin_lead(s)
                 require(deadline>now,"До начала должно оставаться больше часа.")
                 s["checkin_until"]=deadline
             require(not deadline or starts>=deadline,
@@ -281,6 +281,50 @@ class Tournament:
             require(uid in s["players"], "Активной заявки нет.")
             del s["players"][uid]
 
+    def enable_autonomous(self, message):
+        """Opt in only for the configured public stage. Preserve all registrations."""
+        with self.transaction() as s:
+            if not message or s.get("announcement_message")!=message:
+                return False
+            if s.get("autonomous"):
+                return True
+            if s.get("phase") not in ("registration","checkin"):
+                return False
+            s["autonomous"]=True
+            if s.get("phase")=="checkin" and type(s.get("event_starts")) is int:
+                s["checkin_until"]=s["event_starts"]
+            return True
+
+    def auto_set(self, message, **fields):
+        with self.transaction() as s:
+            require(s.get("announcement_message")==message and s.get("autonomous"),"Этап изменился.")
+            s.setdefault("automation",{}).update(fields)
+
+    def auto_claim(self, message, key):
+        with self.transaction() as s:
+            if s.get("announcement_message")!=message or not s.get("autonomous"):
+                return False
+            claims=s.setdefault("automation",{}).setdefault("posts",[])
+            if key in claims:
+                return False
+            claims.append(key)
+            return True
+
+    def auto_reschedule(self, message, match, now):
+        """Future slots follow the real previous match; never change a scored slot."""
+        with self.transaction() as s:
+            require(s.get("autonomous") and s.get("announcement_message")==message,"Этап изменился.")
+            pending=[k for k in s.get("groups",{}) if k not in s.get("results",{})]
+            pending.sort(key=lambda k:s["join_schedule"][k])
+            require(pending and pending[0]==match,"Не следующий матч.")
+            join=s["join_schedule"][match]
+            if now>join+30:
+                shift=now-join
+                for k in pending:
+                    set_match_slot(s,k,s["join_schedule"][k]+shift)
+                return True
+            return False
+
     def open_checkin(self, deadline=None):
         automatic=deadline is None
         with self.transaction() as s:
@@ -288,7 +332,7 @@ class Tournament:
             starts=s.get("event_starts")
             if automatic:
                 require(type(starts) is int, "Сначала укажи дату и время старта в анонсе этапа.")
-                deadline=starts-CHECKIN_LEAD_SECONDS
+                deadline=starts-checkin_lead(s)
             now=time.time()
             require(deadline > now, "До начала должно оставаться больше часа." if automatic
                     else "Окончание check-in должно быть в будущем.")
@@ -300,15 +344,15 @@ class Tournament:
         """Open only a published registration in its original public channel."""
         state=self.read()
         if (state.get("phase")!="registration" or state.get("announcement_channel")!=channel
-                or not state.get("announcement_message") or not morning_checkin_window(state.get("event_starts"),time.time())):
+                or not state.get("announcement_message") or not morning_checkin_window(state.get("event_starts"),time.time(),checkin_lead(state))):
             return False
         with self.transaction() as s:
             starts=s.get("event_starts")
             now=time.time()
             if (s.get("phase")!="registration" or s.get("announcement_channel")!=channel
-                    or not s.get("announcement_message") or not morning_checkin_window(starts,now)):
+                    or not s.get("announcement_message") or not morning_checkin_window(starts,now,checkin_lead(s))):
                 return False
-            s.update(phase="checkin",checkin_opens=int(now),checkin_until=starts-CHECKIN_LEAD_SECONDS,
+            s.update(phase="checkin",checkin_opens=int(now),checkin_until=starts-checkin_lead(s),
                      automatic_checkin=True,morning_checkin=True)
             return True
 
@@ -318,7 +362,7 @@ class Tournament:
             now=time.time()
             if (s.get("phase")!="checkin" or not s.get("morning_checkin") or s.get("morning_notice_claimed")
                     or (s.get("announcement_channel"),s.get("announcement_message"))!=(channel,message)
-                    or not morning_checkin_window(s.get("event_starts"),now) or not now<s["checkin_until"]):
+                    or not morning_checkin_window(s.get("event_starts"),now,checkin_lead(s)) or not now<s["checkin_until"]):
                 return None
             s["morning_notice_claimed"]=int(now)
             return s["checkin_until"]
@@ -399,7 +443,7 @@ class Tournament:
             require(when > time.time(), "Матч должен быть в будущем.")
             set_match_slot(s,match,when-MATCH_WARMUP_SECONDS)
 
-    def score(self, match, order, proof):
+    def score(self, match, order, proof, *, scores=None):
         require(1 <= len(proof.strip()) <= 250, "Укажи ссылку, демку или пометку о проверке (до 250 знаков).")
         with self.transaction() as s:
             phase=s.get("phase")
@@ -408,6 +452,9 @@ class Tournament:
             roster=s["groups"][match]
             require(sorted(roster)==sorted(order), "Укажи все номера из списка матча без повторений. Если есть ничья, сначала реши её по регламенту.")
             s["results"][match]={"order":order,"proof":proof.strip()}
+            if scores is not None:
+                require(set(scores)==set(order) and all(type(v) is int for v in scores.values()),"Некорректный счёт.")
+                s["results"][match]["scores"]=scores
             if match=="FINAL":
                 s.update(phase="done", winner=order[0])
             elif all(k in s["results"] for k in s["groups"]):

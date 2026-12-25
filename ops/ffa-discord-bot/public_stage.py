@@ -45,6 +45,10 @@ def public_event(state,guild_id,channel_id):
         for key,roster in sorted(state.get("groups",{}).items(),key=lambda item:(item[0]=="FINAL",item[0])):
             group=dict(code=key,starts=state.get("schedule",{}).get(key),players=names(roster),
                        results=names(state.get("results",{}).get(key,{}).get("order",[])))
+            record=state.get("results",{}).get(key,{})
+            scores=record.get("scores",{})
+            if scores:
+                group["scores"]=[dict(name=player_data[uid]["name"],score=scores[uid]) for uid in record["order"] if uid in scores and uid in player_data]
             join=state.get("join_schedule",{}).get(key)
             if type(join) is int:
                 group["join"]=join

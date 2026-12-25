@@ -1,0 +1,30 @@
+[Unit]
+Description=ARENA1 dedicated tournament bridge
+After=arena1-tournament-game.service
+Requires=arena1-tournament-game.service
+
+[Service]
+Type=simple
+User=arenaql
+Group=arena1control
+EnvironmentFile=/etc/arena1/tournament-bridge.env
+LoadCredential=rcon.secret:/etc/arena1/tournament-private/rcon.secret
+LoadCredential=stats.secret:/etc/arena1/tournament-private/stats.secret
+RuntimeDirectory=arena1-tournament-bridge
+RuntimeDirectoryMode=0750
+StateDirectory=arena1-tournament-bridge
+StateDirectoryMode=0700
+ExecStart=/opt/arena1-control/venv/bin/python -B /opt/arena1-bot/current/ops/ffa-discord-bot/game_bridge.py --verify-startup --socket /run/arena1-tournament-bridge/control.sock --lease /var/lib/arena1-tournament-bridge/lease.json --db ${STAGE_DB} --profiles ${PROFILES_DB} --channel ${TOURNAMENT_CHANNEL} --bot-uid ${BOT_UID} --quake-base /srv/arenaql/tournament/baseq3 --rcon-port 28965 --stats-port 28975 --rcon-secret %d/rcon.secret --stats-secret %d/stats.secret --marker arena1-ffa-tournament
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/var/lib/arena1bot/db
+ReadWritePaths=/srv/arenaql/tournament/baseq3
+RestrictAddressFamilies=AF_UNIX AF_INET
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

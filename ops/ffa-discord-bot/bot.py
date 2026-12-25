@@ -10,7 +10,8 @@ import discord
 from discord import app_commands
 from discord.ext import tasks
 from tournament import RULES, RuleError, Tournament, morning_checkin_window, require, steam_id, utc_text, registration_open
-from checkin_timing import stage_checkin_times
+from checkin_timing import stage_checkin_times, checkin_lead
+from autonomous import advance
 from game_control import GameControlError, UnixGameControl, active_binding
 from public_stage import MAP_NAMES, MAP_SCREENSHOTS, SITE_URL, public_slug, stage_map, write_public_feed
 
@@ -110,7 +111,7 @@ async def sync_morning_checkins_once(client, guild_id, stages, refresh_announcem
             message_id=state.get("announcement_message")
             if (state.get("phase")!="checkin" or not state.get("morning_checkin")
                     or state.get("morning_notice_claimed") or state.get("announcement_channel")!=channel_id
-                    or not message_id or not morning_checkin_window(state.get("event_starts"),now)
+                    or not message_id or not morning_checkin_window(state.get("event_starts"),now,checkin_lead(state))
                     or not now<state["checkin_until"]):
                 continue
             channel=client.get_channel(channel_id) or await client.fetch_channel(channel_id)
@@ -134,7 +135,7 @@ async def sync_morning_checkins_once(client, guild_id, stages, refresh_announcem
             log.warning("Morning check-in synchronization failed (%s)",type(e).__name__)
 
 
-def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=None, public_channels=(), test_channels=(), *, game_control=None, game_channel=None):
+def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=None, public_channels=(), test_channels=(), *, game_control=None, game_channel=None, autonomous=False):
     from sys import path
     path.insert(0,str(BASE.parent/"ffa-seeding"))
     from server import qlstats
@@ -161,6 +162,7 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     if primary_channel in public_channels:
         public_stages.setdefault(primary_channel,db)
 
+    require(not autonomous or game_control, "Автоматический турнир требует выделенного игрового моста.")
     require(not game_control or game_channel in public_stages,
             "Управление Quake требует отдельного явно указанного публичного турнирного канала.")
 
@@ -1423,6 +1425,193 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
     tree.add_command(player,guild=guild)
     tree.add_command(admin,guild=guild)
 
+    class AutoHooks:
+        def __init__(self,stage):
+            self.stage=stage
+            self.channel=None
+
+        async def public_channel(self):
+            return client.get_channel(game_channel) or await client.fetch_channel(game_channel)
+
+        async def ensure_channel(self,s):
+            public=await self.public_channel()
+            g=public.guild
+            marker=f"arena1-stage:{s['announcement_message']}"
+            found=[c for c in g.text_channels if c.topic==marker]
+            if len(found)>1:
+                raise RuleError("Несколько одинаковых закрытых каналов.")
+            existing=found[0] if found else None
+            members=[str(uid) for uid,p in s["players"].items() if p["checked"]]
+            # Discord has a finite permission-overwrite limit. Fail closed
+            # rather than accidentally expose the participant channel.
+            require(len(members)<=90,"Слишком много подтверждённых участников для закрытого канала.")
+            me=g.me
+            require(me is not None,"Не удалось проверить права бота.")
+            perms={g.default_role:discord.PermissionOverwrite(view_channel=False),
+                   me:discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True,manage_channels=True)}
+            if organizer_role and (role:=g.get_role(organizer_role)):
+                perms[role]=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)
+            for uid in members:
+                member_obj=g.get_member(int(uid)) or (next((obj for obj in existing.overwrites if getattr(obj,"id",None)==int(uid)),None) if existing else None) or await g.fetch_member(int(uid))
+                perms[member_obj]=discord.PermissionOverwrite(view_channel=True,send_messages=True,read_message_history=True)
+            if existing is None:
+                existing=await g.create_text_channel(f"ffa-{s['announcement_message']}",topic=marker,
+                   overwrites=perms,reason="ARENA1 tournament checked-in players")
+            elif existing.overwrites != perms and s["phase"]!="done":
+                await existing.edit(overwrites=perms,reason="ARENA1 tournament participant permissions")
+            require(existing.overwrites.get(g.default_role) is not None and existing.overwrites[g.default_role].view_channel is False,
+                    "Не удалось подтвердить приватность канала.")
+            self.channel=existing
+            if s.get("automation",{}).get("channel")!=existing.id:
+                self.stage.auto_set(s["announcement_message"],channel=existing.id)
+
+        async def post(self,s,key,channel,text,ping=False):
+            if not self.stage.auto_claim(s["announcement_message"],key):
+                return
+            if ping:
+                text,mentions=tournament_ping(text)
+            else:
+                mentions=discord.AllowedMentions.none()
+            try:
+                await channel.send(text,allowed_mentions=mentions)
+            except Exception as error:
+                log.warning("Tournament publication not confirmed (%s): %s",key,type(error).__name__)
+
+        async def draw(self,s):
+            ids=[p["steam"] for p in sorted(s["players"].values(),key=lambda p:p["priority"]) if p["checked"]][:s["cap"]]
+            try:
+                items=await asyncio.to_thread(qlstats,ids) if len(ids)>8 else []
+                ratings={v["id"]:v["elo"] for v in items if v["games"]>=5}
+            except Exception:
+                ratings={}
+            await asyncio.to_thread(self.stage.draw,ratings=ratings)
+            await refresh_announcement(self.stage)
+
+        async def publish_draw(self,s):
+            msg=groups_text(s)
+            # Max 32 names; split into match blocks as in the manual publisher.
+            blocks=msg.split("\n\n")
+            if self.channel:
+                await self.post(s,"private-welcome",self.channel,
+                    "ARENA1 FFA · confirmed players / участники с check-in. "
+                    "Пароль каждого матча отправляется лично только его составу. "
+                    "Если личные сообщения закрыты, используй /ffa connect в канале анонса: "
+                    f"<#{game_channel}>. Не показывай пароль на стриме.")
+            for n,block in enumerate(blocks):
+                await self.post(s,f"draw-public-{n}",await self.public_channel(),block,ping=n==0)
+                await self.post(s,f"draw-private-{n}",self.channel,block)
+            if s["phase"]=="final" and len(s["groups"])>1:
+                line=f"**FINAL / Финал** · <t:{s['schedule']['FINAL']}:F>\n"+", ".join(nick(s,u) for u in s["groups"]["FINAL"])
+                await self.post(s,"final-roster-public",await self.public_channel(),line,ping=True)
+                await self.post(s,"final-roster-private",self.channel,line)
+
+        async def request(self,s,match,op):
+            if op=="access":
+                cached=access.get((str(self.stage.filename),match))
+                if cached:
+                    return {"password":cached[1]}
+            return await game_control.request(controlled_binding(self.stage,s,match,op))
+
+        async def deliver(self,s,match,response):
+            # Password kept out of the public and shared private stage channel.
+            key=str(self.stage.filename),match
+            credentials=(game_control.address,response["password"])
+            access[key]=credentials
+            closed_access.discard(key)
+            for uid in s["groups"][match]:
+                fresh=self.stage.read()
+                if fresh.get("announcement_message")!=s["announcement_message"] or uid not in fresh["groups"].get(match,[]) or match in fresh["results"]:
+                    return
+                if not self.stage.claim_match_dm(s["announcement_message"],match,uid):
+                    continue
+                try:
+                    recipient=client.get_user(int(uid)) or await client.fetch_user(int(uid))
+                    await recipient.send(dm_match_text(fresh,match,credentials),allowed_mentions=discord.AllowedMentions.none())
+                except (discord.HTTPException,asyncio.TimeoutError,OSError):
+                    log.warning("A player could not receive a match DM; /ffa connect remains available")
+            await self.post(s,match+"-join",self.channel,
+                f"**{match}** · вход открыт / join now. "
+                f"Состав: {', '.join(nick(s,u) for u in s['groups'][match])}. "
+                f"Матч: <t:{s['schedule'][match]}:t>. Проверь личные сообщения или /ffa connect в <#{game_channel}>.")
+
+        async def close_access(self,s,match):
+            key=str(self.stage.filename),match
+            access.pop(key,None)
+            closed_access.add(key)
+
+        async def publish_result(self,s,match,result):
+            scores=result.get("scores",{})
+            lines=[f"**ARENA1 FFA · {match} — Results / Результаты**"]
+            for n,uid in enumerate(result["order"],1):
+                line=f"{n}. {nick(s,uid)}"
+                if uid in scores:
+                    line+=f" — {scores[uid]}"
+                lines.append(line)
+            if match=="FINAL":
+                lines.append(f"**Winner / Победитель: {nick(s,result['order'][0])}**")
+            msg="\n".join(lines)
+            await self.post(s,match+"-result-public",await self.public_channel(),msg,ping=match=="FINAL")
+            await self.post(s,match+"-result-private",self.channel,msg)
+
+        async def schedule_changed(self,s,match):
+            await self.post(s,f"{match}-schedule-{s['schedule'][match]}",self.channel,
+                f"Расписание обновлено / Schedule updated: {match} <t:{s['schedule'][match]}:F>.")
+            await refresh_announcement(self.stage)
+
+        async def refresh(self,s):
+            await refresh_announcement(self.stage)
+
+        async def review(self,s,key,text):
+            # Operational exceptions must not publish misleading results.
+            if not self.stage.auto_claim(s["announcement_message"],"review-"+key):
+                return
+            try:
+                public=await self.public_channel()
+                owner=public.guild.owner_id
+                recipient=client.get_user(owner) or await client.fetch_user(owner)
+                await recipient.send("ARENA1 FFA · "+text,allowed_mentions=discord.AllowedMentions.none())
+            except Exception:
+                log.warning("Tournament review needs organizer: %s",key)
+
+        async def archive(self,s):
+            if not s.get("automation",{}).get("channel") or s.get("automation",{}).get("archived"):
+                return
+            public=await self.public_channel()
+            ch=public.guild.get_channel(s["automation"]["channel"])
+            if ch is None:
+                return
+            require(ch.topic==f"arena1-stage:{s['announcement_message']}","Канал архивирования не совпадает.")
+            # Preserve chat history but remove participant write access.
+            new=dict(ch.overwrites)
+            for target,perm in new.items():
+                if isinstance(target,discord.Member) and target.id!=public.guild.me.id:
+                    perm.send_messages=False
+            await ch.edit(name=f"archive-{s['announcement_message']}",overwrites=new,reason="ARENA1 tournament finished")
+            self.stage.auto_set(s["announcement_message"],archived=True)
+
+    @tasks.loop(seconds=15)
+    async def sync_autonomous_tournament():
+        stage=public_stages[game_channel]
+        hooks=AutoHooks(stage)
+        try:
+            async with game_lock:
+                await advance(stage,hooks)
+        except (GameControlError,RuleError,discord.HTTPException,OSError,asyncio.TimeoutError) as error:
+            log.warning("Tournament automation waiting: %s",getattr(error,"code",type(error).__name__))
+            state=stage.read()
+            if state.get("autonomous") and state.get("announcement_message") and state.get("phase") in ("groups","final"):
+                await hooks.review(state,"blocked-"+getattr(error,"code",type(error).__name__),
+                    "Automation paused / Автоматизация ожидает проверки: "+getattr(error,"code",type(error).__name__))
+        except Exception as error:
+            log.warning("Tournament automation failed (%s)",type(error).__name__)
+
+    @sync_autonomous_tournament.before_loop
+    async def wait_before_autonomous():
+        await client.wait_until_ready()
+        loaded=client.get_guild(guild_id)
+        if loaded and loaded.me:
+            log.info("Autonomous private-channel permission: %s",loaded.me.guild_permissions.manage_channels)
+
     @tasks.loop(minutes=10)
     async def sync_steam_names():
         for uid,sid in db.profiles_due(int(time.time())-6*3600):
@@ -1488,6 +1677,12 @@ def make_bot(guild_id, organizer_role, db, channel_databases=None, public_file=N
         await tree.sync(guild=guild)
         sync_steam_names.start()
         sync_closed_checkins.start()
+        if autonomous:
+            log.info("Autonomous tournament enabled for configured public stage")
+            # Set the check-in policy before sync_morning_checkins can open it.
+            stage=public_stages[game_channel]
+            stage.enable_autonomous(stage.read().get("announcement_message"))
+            sync_autonomous_tournament.start()
         if public_stages:
             sync_morning_checkins.start()
         if public_file and public_stages:
@@ -1523,7 +1718,8 @@ def main():
     game_control=UnixGameControl(*control_vars[:2]) if all(control_vars) else None
     game_channel=int(control_vars[2]) if game_control else None
     bot,_,_=make_bot(int(guild),int(os.getenv("DISCORD_ORGANIZER_ROLE_ID") or "0"),primary,channels,public_file,public_channels,test_channels,
-                      game_control=game_control,game_channel=game_channel)
+                      game_control=game_control,game_channel=game_channel,
+                      autonomous=os.getenv("ARENA1_AUTONOMOUS_TOURNAMENT")=="1")
     bot.run(token)
 
 if __name__=="__main__":

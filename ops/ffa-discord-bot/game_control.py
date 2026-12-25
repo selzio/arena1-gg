@@ -8,7 +8,7 @@ from pathlib import Path
 from public_stage import stage_map
 
 MAX_FRAME = 16_384
-OPERATIONS = frozenset({"prepare", "status", "arm", "result", "close"})
+OPERATIONS = frozenset({"prepare", "status", "arm", "result", "close", "access", "finish"})
 PHASES = frozenset({"warming", "armed", "running", "finished", "review", "locked"})
 MAPS = {"almostlost": "almostlost", "campgrounds": "campgrounds", "asylum": "asylum", "bloodrun": "bloodrun"}
 MATCH = re.compile(r"(?:[A-D]|FINAL)")
@@ -42,7 +42,7 @@ def active_binding(state, channel_id, match, *, now=None, op="status"):
     launch = state.get("schedule", {}).get(match)
     if (not MATCH.fullmatch(match) or state.get("announcement_channel") != channel_id
             or type(message_id) is not int or message_id <= 0
-            or (op not in {"status", "close"} and (state.get("phase") not in ("groups", "final")
+            or (op not in {"status", "close", "finish"} and (state.get("phase") not in ("groups", "final")
                 or (match == "FINAL") != (state.get("phase") == "final") or match in state.get("results", {})))
             or state.get("phase") not in ("groups", "final", "done") or map_key not in MAPS
             or type(launch) is not int or not 2 <= len(roster) <= 8):
@@ -100,7 +100,7 @@ class UnixGameControl:
         if (response.get("v") != 1 or any(response.get(k) != binding[k] for k in ("channel", "message", "match"))
                 or response.get("phase") not in PHASES or response.get("map") != binding["map"]):
             raise GameControlError("server-unverified")
-        if binding["op"] == "prepare" and not PASSWORD.fullmatch(str(response.get("password", ""))):
+        if binding["op"] in {"prepare", "access"} and not PASSWORD.fullmatch(str(response.get("password", ""))):
             raise GameControlError("server-unverified")
         if binding["op"] == "result":
             rows = response.get("rows")
