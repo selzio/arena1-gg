@@ -380,6 +380,8 @@ async def stats_reader(context, zmq, port, secret, matches):
             if monitor in events:
                 event=await recv_monitor_message(monitor)
                 matches.stats_alive=event["event"]==zmq.EVENT_HANDSHAKE_SUCCEEDED
+                if matches.stats_alive:
+                    LOG.info("Dedicated statistics stream authenticated")
                 if not matches.stats_alive:
                     async with matches.lock:
                         if matches.saved.get("phase") in ("armed","running"):

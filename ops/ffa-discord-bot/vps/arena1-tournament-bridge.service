@@ -22,7 +22,7 @@ ProtectSystem=strict
 ProtectHome=yes
 ReadOnlyPaths=/var/lib/arena1bot/db
 ReadWritePaths=/srv/arenaql/tournament/baseq3
-RestrictAddressFamilies=AF_UNIX AF_INET
+RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
 Restart=on-failure
 RestartSec=5s
 
